@@ -65,6 +65,88 @@ project-root `VERSION` records the target release; do not update it after a fail
 6. Run your test suite and smoke-test staging with `project.debug = false`.
 7. Only after the upgrade steps and validation succeed, update the project-root `VERSION` to the target package's `VERSION`. Leave it unchanged if the upgrade is incomplete or a check fails.
 
+## 5.4.0 -> 5.5.0
+
+**Impact:** none for most applications. Replace the framework files and copy `AGENTS.md`; there are no
+Required steps, no schema changes and no change a project's templates need (only the demo layout gained
+a `<main>`). A project that vendors the generic test suite replaces it too (item 12). A few settings and
+call options are now checked more strictly, with refusals naming the key or option. Before deploying,
+open a routed page in each environment with its real local config and `project.debug = false`: it loads
+the extension settings, including sign-in settings even when sign-in is disabled. `Kernel::boot()` alone
+does not load extensions. If SMTP mail is used, send a test mail too: its transport settings are read at
+send time.
+
+### Conditional
+
+1. If a map holds a numbered entry - a `'Header: value'` string in `extensions.security.headers`, say - and
+   a later config layer merges into it (a later `config/*.php` file, `config/framework.local.php`,
+   `framework.local.php`), the boot now stops with a config error naming the key, whichever layer holds the
+   entry. The merge used to drop it silently: write it as `'Header' => 'value'`.
+2. If an extension without its own `Config.php` - a product extension - sets `enabled` to something that
+   is not a boolean (`'ture'`, `2`, `' '`), loading extensions now stops naming `extensions.<name>.enabled`.
+   It used to be read as `false`. Leaving `enabled` out, or setting it to `null`, still means enabled.
+3. A negative `session.lifetime` is now refused with a config error naming the key, in CLI scripts and cron
+   jobs too. Web requests already failed, with a bare `ErrorException`, but a CLI run skips the session setup
+   and used to boot with it: check the config a CLI tool reads. Use `0` for a cookie that lasts until the
+   browser closes.
+4. An `extensions.http-client.egress.allowlist` entry that is not a bare host name - `api.example.com:443`,
+   `*.example.com`, `https://api.example.com`, a path, an unbracketed IPv6 address, an internationalised
+   name not written in punycode - now stops extension loading. It never matched anything; list the exact
+   host names instead (`xn--bcher-kva.example`, `[2001:db8::1]`).
+5. `extensions.mail.smtp.timeout` above 3600 now refuses an SMTP send when its transport configuration
+   is read, before connecting. Mail has no boot hook, so smoke-test a send rather than only booting the
+   application. Reduce a larger value to at most 3600 seconds; the default remains 30. Timeouts were
+   previously unbounded: extreme values could overflow the reply deadline and fail sends with a `TypeError`,
+   but values just above 3600 worked and are now refused too.
+6. `extensions.oidc-login.microsoft.scopes` must be an array with one scope name per entry. Surrounding
+   whitespace is trimmed and blank entries are dropped; whitespace remaining inside a name is a config
+   error. A string instead of an array is also refused, naming the key; it used to be replaced by the
+   defaults, which dropped any Graph scopes. The extension loader validates this setting on routed requests
+   before controllers, hooks or templates run, even when the extension or Microsoft provider is disabled.
+   Sign-in calls also read these settings; no sign-in blocks need to be present to trigger validation.
+7. HTTP client calls: `data` must be a string, an array or `null`, and `timeout`/`connect_timeout` whole
+   seconds (an integer or a decimal string). Anything else - an integer or object as `data`, `0.5` as a
+   timeout - now throws `HttpClientException` with `$sent === false`; it used to send an empty body (with
+   `raw`, a scalar went out as its string form) or use the configured timeout. With `raw`, an array's values
+   must be scalars, `null` or cURL files: an object or a nested array inside it is refused too. Without
+   `raw`, an array may hold no object at any depth: the form encoding sent its properties, so a `CURLFile`
+   there sent its server-side path; pass `raw => true` to upload a file. Cyclic form arrays are refused
+   the same way. `cookies` must be a string path or `null` for no jar, and a path containing a NUL byte is
+   refused the same way. Non-scalar values used to be ignored, sending the request without the jar; other
+   scalars were converted to strings. A timeout of `0` or less still means the configured one.
+   `follow_redirects` and `raw` take `true`, `false` or `null` (the default); `follow_redirects => 0` used
+   to leave redirects on and `raw => 1` to leave raw off.
+8. `Limiter::exceeded()` throws `InvalidArgumentException` when `$max` or `$window` is below 1. A zero window
+   used to block the address until APCu was cleared.
+9. If code calls `required()` or `satisfiedBy()` on `extensions\oidc_login\google\Policy` or
+   `extensions\oidc_login\microsoft\groups\Policy`, use `refusalFor()`: both are private now.
+10. If code calls the internal `core\error\Page::html()` or `core\http\RequestPayload::json()` directly:
+    `Page::html()` takes the error reference as a third argument, and `RequestPayload::json()` takes only the
+    body; the content type is checked by `Request::json()` before it is called. Code reading
+    `extensions\oidc_login\microsoft\IdToken::$groups` gets a `Membership` or `null`: read `->groups` on it
+    for the list. `microsoft\Claims::groups()` returns `[Membership|null, bool]`: destructure it as
+    `[$membership, $overflowed]`, then read `$membership?->groups` for the inline list. The internal
+    `core\cache\Memory` lost `clear()` and the `$default` of `get()`.
+11. If a form sends numbers with surrounding whitespace and validates them with `float()`, they now fail with
+    `float`, as `int()` already did. Trim the input before validating, or fix the client that pads it.
+12. If your project vendors the generic test suite, replace all of it - `tests/core/`, `tests/extensions/`,
+    `tests/integration/`, `tests/root.php`, `tests/helpers.php` and `tests/run_all.php` - from the
+    framework's development repository at the 5.5.0 release; that repository's `tools/verify-vendored.php`
+    compares them (the copy in this package does not). The
+    5.4.0 suite fails against 5.5.0: it calls `Page::html()` with two arguments and `Memory::clear()`.
+
+### Good to know
+
+- On a site whose `language.available` does not list the language - a single-language site with the
+  default empty list - `Aliases::uri()` and the SEO canonical URL drop the `/{language}` prefix. The old
+  value routed to a 404, so a canonical URL that search engines recorded for an aliased page changes to
+  the working one.
+- ERROR log lines for 5xx errors carry a `reference` context key: the reference the error page showed.
+- The demo layout wraps `{MAIN}` in `<main>`. Projects keep their own `templates/layout.html`.
+- An HTTP client `HEAD` redirected with `303` stays a `HEAD`.
+- Encoded mail subjects and display names are folded at 76 characters; an encoded display name puts the
+  address on its own folded line.
+
 ## 5.3.0 -> 5.4.0
 
 **Impact:** none for most applications. Replace the framework files and copy `AGENTS.md`; there are no

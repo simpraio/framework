@@ -71,26 +71,31 @@ if ($projectRoot === false || !file_exists($projectRoot . '/.git')) {
  * Git failures are environment errors, never evidence of an absent vendored file. Stderr goes to
  * a file, kept apart from the output: a warning or GIT_TRACE line merged into the listing would
  * turn the first path into one that matches nothing, and reading two pipes in turn can deadlock.
+ * The command is an argument list, never a shell string: on Windows escapeshellarg() replaces
+ * `!`, `%` and `"` with spaces, which would point git at a checkout that does not exist.
+ *
+ * @param list<string> $args
  */
-function git(string $repo, string $args): string
+function git(string $repo, array $args): string
 {
+    $command = implode(' ', $args);
     $errors = tmpfile();
     if ($errors === false) {
-        fwrite(STDERR, "git failed in {$repo}: no temporary file for {$args}\n");
+        fwrite(STDERR, "git failed in {$repo}: no temporary file for {$command}\n");
         exit(2);
     }
 
     $pipes = [];
-    $process = proc_open('git -C ' . escapeshellarg($repo) . ' ' . $args, [1 => ['pipe', 'w'], 2 => $errors], $pipes);
+    $process = proc_open(['git', '-C', $repo, ...$args], [1 => ['pipe', 'w'], 2 => $errors], $pipes);
     if (!is_resource($process) || !is_resource($pipes[1] ?? null)) {
-        fwrite(STDERR, "git failed in {$repo}: could not start {$args}\n");
+        fwrite(STDERR, "git failed in {$repo}: could not start {$command}\n");
         exit(2);
     }
     $result = (string) stream_get_contents($pipes[1]);
     fclose($pipes[1]);
     if (proc_close($process) !== 0) {
         rewind($errors);
-        fwrite(STDERR, "git failed in {$repo}: {$args}\n" . trim((string) stream_get_contents($errors)) . "\n");
+        fwrite(STDERR, "git failed in {$repo}: {$command}\n" . trim((string) stream_get_contents($errors)) . "\n");
         exit(2);
     }
 
@@ -105,7 +110,7 @@ function git(string $repo, string $args): string
 function committedBlobs(string $repo): array
 {
     $blobs = [];
-    foreach (explode("\0", git($repo, args: 'ls-tree -r -z --full-tree HEAD')) as $entry) {
+    foreach (explode("\0", git($repo, args: ['ls-tree', '-r', '-z', '--full-tree', 'HEAD'])) as $entry) {
         $match = [];
         if (preg_match('/^[0-7]+ blob ([0-9a-f]+)\t(.+)$/sD', $entry, $match) === 1) {
             $blobs[$match[2]] = $match[1];
@@ -123,7 +128,7 @@ function blobOf(string $repo, string $content): string
         fwrite(STDERR, data: "cannot write a temporary file to hash\n");
         exit(2);
     }
-    $id = trim(git($repo, args: 'hash-object --no-filters ' . escapeshellarg($file)));
+    $id = trim(git($repo, args: ['hash-object', '--no-filters', $file]));
     unlink($file);
 
     return $id;
@@ -274,7 +279,7 @@ if ($skipped !== []) {
 }
 // Committed content is what is compared; say so when the working tree holds something else.
 $vendoredPaths = ['core', 'extensions', 'tests/core', 'tests/extensions', 'tests/integration', ...VENDORED_FILES, ...VENDORED_HANDBOOK];
-$uncommitted = trim(git($projectRoot, args: 'status --porcelain -- ' . implode(' ', array_map(escapeshellarg(...), $vendoredPaths))));
+$uncommitted = trim(git($projectRoot, args: ['status', '--porcelain', '--', ...$vendoredPaths]));
 if ($uncommitted !== '') {
     echo "  note: uncommitted changes under vendored paths are not compared - commit them first\n";
 }

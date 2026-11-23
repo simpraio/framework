@@ -42,7 +42,8 @@ final readonly class TypedRules
             return $this->state->blank($name, $optional);
         }
 
-        if (!is_numeric($raw)) {
+        // is_numeric() allows surrounding whitespace; int() refuses it, and so does float().
+        if ((is_string($raw) && $raw !== trim($raw, characters: " \t\n\r\v\f")) || !is_numeric($raw)) {
             return $this->state->fail($name, 'float');
         }
 

@@ -13,7 +13,7 @@ interface Contributor
      *
      * @return array{
      *     tokens?: array<string, string>,
-     *     rawTokens?: array<string, string>,
+     *     rawTokens?: array<array-key, string>,
      *     blocks?: array<string, bool|string>,
      * }
      */

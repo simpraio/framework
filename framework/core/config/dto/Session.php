@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace core\config\dto;
 
 use core\config\Cast;
+use RuntimeException;
 
 final readonly class Session
 {
@@ -26,7 +27,7 @@ final readonly class Session
     {
         return new self(
             name: Cast::string($raw['name'] ?? null, 'session.name', 'SID'),
-            lifetime: Cast::int($raw['lifetime'] ?? null, 'session.lifetime'),
+            lifetime: self::lifetime($raw['lifetime'] ?? null),
             path: Cast::string($raw['path'] ?? null, 'session.path', '/'),
             domain: Cast::string($raw['domain'] ?? null, 'session.domain'),
             secure: Cast::bool($raw['secure'] ?? null, 'session.secure', true),
@@ -41,5 +42,16 @@ final readonly class Session
                 'nocache',
             ),
         );
+    }
+
+    /** PHP refuses a negative cookie lifetime with a warning, which would fail the boot without naming the key. */
+    private static function lifetime(mixed $value): int
+    {
+        $lifetime = Cast::int($value, 'session.lifetime');
+        if ($lifetime < 0) {
+            throw new RuntimeException("Config: 'session.lifetime' must be 0 for a browser-session cookie or a number of seconds, got a negative number.");
+        }
+
+        return $lifetime;
     }
 }

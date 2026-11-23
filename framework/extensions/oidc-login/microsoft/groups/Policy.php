@@ -37,7 +37,7 @@ final readonly class Policy
         );
     }
 
-    public function required(): bool
+    private function required(): bool
     {
         return $this->allowed !== [];
     }
@@ -59,12 +59,8 @@ final readonly class Policy
     }
 
     /** @param list<string> $held */
-    public function satisfiedBy(array $held): bool
+    private function satisfiedBy(array $held): bool
     {
-        if (!$this->required()) {
-            return true;
-        }
-
         $matched = array_intersect($this->allowed, $held);
 
         return $this->match === 'all'

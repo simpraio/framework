@@ -144,7 +144,7 @@ final class Cache
 
         if ($apcu->enabled()) {
             $lockKey = $key . "\0lock";
-            $lockTtl = $ttl > 0 ? $ttl : 30;
+            $lockTtl = $ttl > 0 ? min($ttl, 30) : 30;
 
             if (!$apcu->add($lockKey, 1, $lockTtl)) {
                 $lockKey = null;

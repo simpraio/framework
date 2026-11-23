@@ -35,7 +35,7 @@ final class Directory
             );
         }
 
-        return Membership::of($identity->groups);
+        return $identity->groups;
     }
 
     private static function viaGraph(

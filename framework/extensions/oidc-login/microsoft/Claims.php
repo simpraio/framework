@@ -24,7 +24,7 @@ final class Claims
     /**
      * Missing inline groups may mean overage, not empty membership.
      *
-     * @return array{0: list<string>|null, 1: bool}
+     * @return array{0: Membership|null, 1: bool}
      */
     public static function groups(TokenClaims $claims): array
     {
@@ -40,6 +40,6 @@ final class Claims
             return [null, false];
         }
 
-        return [Membership::of($raw)->groups, false];
+        return [Membership::of($raw), false];
     }
 }

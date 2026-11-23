@@ -15,7 +15,7 @@ final readonly class Aliases
         private RouteConfig $config,
     ) {}
 
-    /** Public canonical URI including language prefix, or null if no alias. */
+    /** Public canonical URI, or null if no alias; prefixed by the language only where the router reads one. */
     public static function uri(Route $route): ?string
     {
         $path = new self(Config::route())->path($route);
@@ -23,7 +23,10 @@ final readonly class Aliases
             return null;
         }
 
-        return '/' . ($route->language !== '' ? $route->language . '/' : '') . $path;
+        $prefixed = $route->language !== ''
+            && in_array(needle: $route->language, haystack: Config::language()->available, strict: true);
+
+        return '/' . ($prefixed ? $route->language . '/' : '') . $path;
     }
 
     /** @param list<string> $segments */

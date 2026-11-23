@@ -70,7 +70,7 @@ These keys live inside each provider's section, not at the extension root:
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `tenant` | Empty | Directory GUID pins one tenant. `common`, `organizations` and `consumers` use Microsoft's multi-tenant authorities instead; no single-tenant pin is applied. |
-| `scopes` | `['openid', 'profile', 'email']` | `openid` and `profile` are always added. Add consented Graph scopes when needed. |
+| `scopes` | `['openid', 'profile', 'email']` | `openid` and `profile` are always added. Add consented Graph scopes when needed. An array with one scope name per entry: a string instead of an array is a config error. Entries are trimmed and blank ones dropped; whitespace remaining inside a name is refused. |
 | `allowed_groups` | `[]` | Exact group object IDs (GUIDs), not names. Empty imposes no group restriction. Invalid values fail closed. |
 | `group_match` | `any` | Require any or all configured groups. |
 | `graph_fallback` | `true` | Resolve group overage through Graph. Requires permissions and its host allowlisted. |

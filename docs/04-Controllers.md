@@ -184,7 +184,7 @@ Chainable mutator methods - all return `$this`:
 // set a cookie
 ->cookie(string $name, string $value, array $options = []): self
 
-// expire a cookie immediately
+// expire a cookie immediately; a __Host- or __Secure- name is sent with Secure, as browsers require
 ->clearCookie(string $name, string $path = '/', string $domain = ''): self
 ```
 

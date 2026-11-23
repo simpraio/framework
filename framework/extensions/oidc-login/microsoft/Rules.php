@@ -42,12 +42,22 @@ final class Rules
     /** @return list<string> */
     public static function scopes(mixed $value): array
     {
-        $raw = is_array($value) ? array_values($value) : ['openid', 'profile', 'email'];
+        if ($value !== null && !is_array($value)) {
+            throw new InvalidArgumentException('extensions.oidc-login.microsoft.scopes must be a list of scope names.');
+        }
+
+        $raw = $value ?? ['openid', 'profile', 'email'];
 
         $scopes = [];
         /** @var mixed $scope */
         foreach ($raw as $scope) {
             $name = Cast::trimmedString($scope, 'extensions.oidc-login.microsoft.scopes[]');
+
+            // The scope parameter is space-separated: one entry holding whitespace would request several.
+            if (preg_match('/\s/', $name) === 1) {
+                throw new InvalidArgumentException('extensions.oidc-login.microsoft.scopes must be a list of scope names.');
+            }
+
             if ($name === '' || in_array($name, $scopes, strict: true)) {
                 continue;
             }

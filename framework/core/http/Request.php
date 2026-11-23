@@ -171,7 +171,7 @@ final class Request
 
         // A body that is not JSON is never read here: json() can be called on any request.
         // Mark the body parsed only after it decodes, so a malformed body is refused the same way on every call.
-        $decoded = $this->isJson() ? RequestPayload::json($this->rawBody(), $this->header('Content-Type')) : [];
+        $decoded = $this->isJson() ? RequestPayload::json($this->rawBody()) : [];
 
         $this->jsonCache = $decoded;
         $this->jsonParsed = true;

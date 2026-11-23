@@ -95,14 +95,19 @@ final class Kernel
         // Bootables run before controller autoload; route-scoped hooks wait until existence is known.
         $extensions = $this->container->extensions();
 
-        if (!$this->routeExists($route)) {
+        $candidate = $this->controllerClass($route);
+        $controllerClass = self::isController($candidate) ? $candidate : null;
+        $templatePath = "{$route->module}/{$route->controller}";
+        $hasTemplate = $this->container->view()->exists($templatePath);
+
+        if ($controllerClass === null && !$hasTemplate) {
             throw new HttpException(404);
         }
 
         $response = $extensions->before($request, $route);
 
         if ($response === null) {
-            $result = $this->dispatch($route);
+            $result = $this->dispatch($route, $controllerClass, $templatePath, $hasTemplate);
             $response = $result instanceof Response
                 ? $result
                 : $this->layoutWrap($route, $result);
@@ -125,12 +130,6 @@ final class Kernel
         }
     }
 
-    private function routeExists(ResolvedRoute $route): bool
-    {
-        return self::isController($this->controllerClass($route))
-            || $this->container->view()->exists("{$route->module}/{$route->controller}");
-    }
-
     /**
      * A URL can name any class under modules\; only a concrete Controller is a route.
      *
@@ -151,16 +150,13 @@ final class Kernel
         return self::MODULES_NS . $module . '\\' . $base;
     }
 
-    private function dispatch(ResolvedRoute $route): Template|Response
+    /** @param class-string<Controller>|null $controllerClass */
+    private function dispatch(ResolvedRoute $route, ?string $controllerClass, string $templatePath, bool $hasTemplate): Template|Response
     {
         $view = $this->container->view();
-        $controllerClass = $this->controllerClass($route);
-        $templatePath = "{$route->module}/{$route->controller}";
-        $hasController = self::isController($controllerClass);
-        $hasTemplate = $view->exists($templatePath);
 
-        if ($hasController) {
-            $instance = $this->makeController($controllerClass, $route);
+        if ($controllerClass !== null) {
+            $instance = $this->instantiate($controllerClass, $route);
             // Reject alternate spellings of the same case-insensitive PHP class; route policies key on the URL.
             // Compare only the class segment: module namespaces already come from lowercased URL segments.
             if (strrchr($instance::class, needle: '\\') !== strrchr($controllerClass, needle: '\\')) {
@@ -216,6 +212,12 @@ final class Kernel
         if (!self::isController($class)) {
             throw new RuntimeException("{$class} must be a concrete class extending " . Controller::class);
         }
+        return $this->instantiate($class, $route);
+    }
+
+    /** @param class-string<Controller> $class */
+    private function instantiate(string $class, ResolvedRoute $route): Controller
+    {
         return new $class(
             $this->container->view(),
             $this->container->paths(),

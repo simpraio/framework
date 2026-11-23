@@ -34,7 +34,7 @@ return [
 | Key | Description |
 | --- | --- |
 | `extensions.http-client.egress.enabled` | Turns the guard on. When on, only `allowlist` hosts are reachable; an empty allowlist denies everything. |
-| `extensions.http-client.egress.allowlist` | Exact hostnames, compared case-insensitively. Not patterns, not suffixes. |
+| `extensions.http-client.egress.allowlist` | Exact hostnames, compared case-insensitively. Not patterns, not suffixes. An entry that is not a bare host - with a port, a scheme, a path or a `*`, or an internationalised name not in punycode - is a config error rather than an entry that never matches. |
 | `extensions.http-client.proxy` | Operator-only outbound proxy, never a per-request option. Always passed to cURL (empty when unset) so environment variables cannot route traffic silently, and when set, no host is exempt from it - `NO_PROXY` cannot force a direct connection. A proxy resolves the destination itself, so it cannot be combined with a guard that is enabled and enforcing addresses - boot fails then, provided the client itself is enabled; an extension that does not run enforces nothing, so a disabled client accepts the pair. With the guard disabled, `block_private_ips` does nothing and a proxy is accepted. |
 | `extensions.http-client.egress.block_private_ips` | Also requires every address the host resolves to be **globally routable**. This is wider than private and reserved: shared address space (`100.64.0.0/10`, carrier-grade NAT) and the benchmarking and documentation ranges are refused too. Special-purpose ranges that RFC 6890 marks globally reachable — the NAT64 prefix `64:ff9b::/96`, AS112, AMT — remain allowed, because they are routable on the internet. Reachability comes from a static classification of the IANA special-purpose registries, matched longest-prefix-first so a reachable range nested inside an unreachable one is honoured. PHP's `FILTER_FLAG_GLOBAL_RANGE` applies only where that table is silent, since it accepts several ranges IANA marks non-global. A host that resolves to nothing is refused as well - there is no address to check - with the same egress-blocked error as other address-check refusals: see Errors. The validated addresses are then pinned onto the connection, so cURL does not resolve the name again. |
 
@@ -108,6 +108,18 @@ server or gateway that refuses chunked requests accepts it. `GET`, `HEAD`, `DELE
 without `data` declare no body. `raw` only changes how `data` is sent, so it makes no difference to
 a request without `data`: a raw `GET` without it carries no body and is retried like any `GET`.
 
+`data` must be a string, an array or `null`; anything else throws
+`HttpClientException('HTTP client data rejected')`. With `raw`, an array is sent as multipart fields, so
+each value must be a scalar, `null`, a `CURLFile` or a `CURLStringFile`. Without `raw`, an array is a form
+and holds no object at any depth: the encoding would send an object's properties, a `CURLFile`'s server
+path among them, so upload files with `raw`. Cyclic form arrays are refused with the same exception.
+`cookies` must be a string path or `null` for no jar. `follow_redirects` and `raw` take `true`, `false` or
+`null` for their default; anything else throws `HTTP client follow_redirects rejected` or `HTTP client raw
+rejected`. `timeout` and `connect_timeout`
+are whole seconds, an integer or a decimal string; any other value, `0.5` included, throws `HTTP client
+timeout rejected` or `HTTP client connect_timeout rejected`, and `0` or less means the configured value.
+These are refused before anything is sent.
+
 The returned `Response` object exposes:
 
 ```
@@ -163,7 +175,8 @@ call, with the same meaning.
 
 With `follow_redirects` on, a `301`, `302`, `303`, `307` or `308` response is followed for up
 to 5 hops; a redirect after the fifth is returned as the response. A `303`, and a `301` or `302` answering a
-`POST`, is followed as a `GET` without the body. Each target is checked as the first URL was,
+`POST`, is followed as a `GET` without the body; a `HEAD` stays a `HEAD`, also when it loses its `data` at
+another origin. Each target is checked as the first URL was,
 and egress is checked again for every hop.
 
 A redirect from `https` to `http` is refused with
@@ -176,8 +189,8 @@ port the URL leaves out - keeps only these caller headers, matched case-insensit
 `Accept-Encoding`, `Accept-Language`, `User-Agent`, `Cache-Control` and `Pragma`. Every other
 header stays behind - `Authorization`, `Cookie`, an API key in `X-Api-Key` and any other custom
 header - and so does the `cookies` jar. A request with `data` loses it too and goes to the new
-origin as a `GET`, whatever the status, a `307` or `308` included: the body was written for the
-first origin. When a header or a body really must follow a redirect to another host, set
+origin as a `GET` (a `HEAD` stays a `HEAD`), whatever the status, a `307` or `308` included: the body was
+written for the first origin. When a header or a body really must follow a redirect to another host, set
 `follow_redirects` to `false` and decide about the `Location` yourself. A hop within the same
 origin keeps every header, the cookie jar and the body, and a `307` or `308` keeps the method.
 
@@ -191,7 +204,8 @@ cURL is given the resolved file, so what was checked is what is opened. Each of 
 
 - a path that resolves outside `cookie_jar_dir`, or whose directory does not exist;
 - a symbolic link, wherever it points, a dangling one included;
-- a directory, which includes a path ending in `.` or `..`.
+- a directory, which includes a path ending in `.` or `..`;
+- a path containing a NUL byte, or a non-null `cookies` value that is not a string.
 
 The checks run before every transfer, retries and redirect hops that keep the jar included, without
 relying on what PHP cached about the path earlier: under PHP-FPM those caches outlive the request. They
@@ -212,7 +226,7 @@ not globally routable - fails with `HTTP client egress blocked` (`HTTP client re
 for a redirect target) and `0`, and is not retried.
 
 `HttpClientException::$sent` is `false` only when nothing of the request was written: it was refused
-before the first transfer (URL, method, egress, cookie file, no time left), or cURL could not resolve
+before the first transfer (URL, method, request option, egress, cookie file, no time left), or cURL could not resolve
 the host or the proxy, found the host refusing or unreachable, or failed the TLS handshake or the server, client or CA certificate check. Otherwise it is `true`, a timeout
 while connecting included: the request may have reached the server, and after a redirect was followed
 it did. **Send a `POST`, or any request that is not safe to repeat,

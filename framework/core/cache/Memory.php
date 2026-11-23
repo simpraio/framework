@@ -9,12 +9,12 @@ namespace core\cache;
  */
 final class Memory
 {
-    /** @var array<string, mixed> */
+    /** @var array<array-key, mixed> An all-digit key such as '42' is stored as the integer 42. */
     private array $store = [];
 
-    public function get(string $key, mixed $default = null): mixed
+    public function get(string $key): mixed
     {
-        return array_key_exists($key, $this->store) ? $this->store[$key] : $default;
+        return $this->store[$key] ?? null;
     }
 
     public function has(string $key): bool
@@ -35,15 +35,10 @@ final class Memory
     public function deletePrefix(string $prefix): void
     {
         foreach ($this->store as $key => $_) {
-            if (!str_starts_with($key, $prefix)) {
+            if (!str_starts_with((string)$key, $prefix)) {
                 continue;
             }
             unset($this->store[$key]);
         }
-    }
-
-    public function clear(): void
-    {
-        $this->store = [];
     }
 }

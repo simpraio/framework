@@ -16,7 +16,7 @@ final class Registry
         return Store::get($group, $key, $language ?? Store::language());
     }
 
-    /** @return array<string, string> */
+    /** @return array<array-key, string> key => value; a numeric key such as '1' is an integer key */
     public static function group(string $group, ?string $language = null): array
     {
         self::guard($group);

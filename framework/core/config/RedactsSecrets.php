@@ -7,7 +7,7 @@ namespace core\config;
 use Throwable;
 
 /**
- * Protects dumps/JSON only, not serialize(), var_export(), or print_r().
+ * Protects var_dump(), print_r() and json_encode() only, not var_export(), serialize(), get_object_vars() or an (array) cast.
  * Redacts by default when configuration is unavailable.
  */
 trait RedactsSecrets

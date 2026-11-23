@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace core\tools;
 
 use core\config\Config;
+use DateMalformedStringException;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -13,18 +14,23 @@ final class Format
 {
     private static ?DateTimeZone $timezone = null;
 
+    /** The name as configured: DateTimeZone::getName() canonicalises it ('utc' reads 'UTC'), so it cannot be the key. */
+    private static ?string $timezoneName = null;
+
     public static function datetime(?float $timestamp = null, string $format = 'Y-m-d H:i:s.u'): string
     {
-        $datetime = DateTimeImmutable::createFromFormat(
-            format: 'U.u',
-            datetime: sprintf('%.6F', $timestamp ?? microtime(true))
-        );
-
-        if (!$datetime) {
-            throw new InvalidArgumentException('INVALID_TIMESTAMP');
+        // '@' and not 'U.u': that one adds the fraction to the whole seconds, so -1.5 would read as -0.5.
+        try {
+            $datetime = new DateTimeImmutable(sprintf('@%.6F', $timestamp ?? microtime(true)));
+        } catch (DateMalformedStringException $e) {
+            throw new InvalidArgumentException('INVALID_TIMESTAMP', previous: $e);
         }
 
-        self::$timezone ??= new DateTimeZone(Config::project()->timezone);
+        $timezone = Config::project()->timezone;
+        if (self::$timezone === null || self::$timezoneName !== $timezone) {
+            self::$timezone = new DateTimeZone($timezone);
+            self::$timezoneName = $timezone;
+        }
 
         return $datetime->setTimezone(self::$timezone)->format($format);
     }

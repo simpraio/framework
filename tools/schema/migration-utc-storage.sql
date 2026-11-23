@@ -34,9 +34,10 @@
 -- anything, this script records every such row - with its original local value - in
 -- `simpra_dst_review`, because once converted they are indistinguishable from ordinary values.
 --
--- Running it twice would shift the data twice, so it records itself in `simpra_migration`, and both
--- the duplicate key and an explicit guard on every UPDATE stop a second run. Back up first and
--- validate known events against an external UTC source after the migration.
+-- Running it twice would shift the data twice, so it records itself in `simpra_migration`, and a
+-- second run finds that record and skips every data write. The ledger's primary key only matters
+-- when two runs race before either commits. Back up first and validate known events against an
+-- external UTC source after the migration.
 --
 -- Three bookkeeping tables are left behind: `simpra_migration` (keep it - it is the record that this
 -- ran), `simpra_dst_window` and `simpra_dst_review` (drop them once reconciliation is finished).
@@ -62,9 +63,8 @@ CREATE TABLE IF NOT EXISTS `simpra_migration`
     PRIMARY KEY (`migration_id`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
--- Whether this migration already ran. The duplicate key on the ledger insert stops a second run on a
--- client that halts at the first error; this flag also gates every UPDATE, so a client that ploughs
--- on past errors cannot shift the data a second time either.
+-- Whether this migration already ran. This flag gates every data write below, the ledger insert
+-- included, so a second run raises no error: it simply changes nothing.
 SELECT COUNT(*) INTO @already_applied FROM `simpra_migration` WHERE `migration_id` = 'utc-storage';
 
 -- Echo what this run is about to do. A silent script cannot distinguish a forgotten @from_timezone
@@ -143,26 +143,31 @@ SELECT 'auth_group', CAST(d.`group_id` AS CHAR), 'created_at', d.`created_at`, w
 FROM `auth_group` d
          JOIN `simpra_dst_window` w
               ON d.`created_at` >= w.`window_start` AND d.`created_at` < w.`window_end`
+WHERE @already_applied = 0
 UNION ALL
 SELECT 'auth_user', CAST(d.`user_id` AS CHAR), 'created_at', d.`created_at`, w.`kind`
 FROM `auth_user` d
          JOIN `simpra_dst_window` w
               ON d.`created_at` >= w.`window_start` AND d.`created_at` < w.`window_end`
+WHERE @already_applied = 0
 UNION ALL
 SELECT 'auth_user', CAST(d.`user_id` AS CHAR), 'updated_at', d.`updated_at`, w.`kind`
 FROM `auth_user` d
          JOIN `simpra_dst_window` w
               ON d.`updated_at` >= w.`window_start` AND d.`updated_at` < w.`window_end`
+WHERE @already_applied = 0
 UNION ALL
 SELECT 'auth_user', CAST(d.`user_id` AS CHAR), 'last_login_at', d.`last_login_at`, w.`kind`
 FROM `auth_user` d
          JOIN `simpra_dst_window` w
               ON d.`last_login_at` >= w.`window_start` AND d.`last_login_at` < w.`window_end`
+WHERE @already_applied = 0
 UNION ALL
 SELECT 'error_log', CAST(d.`id` AS CHAR), 'created_at', d.`created_at`, w.`kind`
 FROM `error_log` d
          JOIN `simpra_dst_window` w
-              ON d.`created_at` >= w.`window_start` AND d.`created_at` < w.`window_end`;
+              ON d.`created_at` >= w.`window_start` AND d.`created_at` < w.`window_end`
+WHERE @already_applied = 0;
 
 -- Totals per column, and the whole set is in `simpra_dst_review` regardless of what prints here.
 SELECT `table_name`, `column_name`, `kind`, COUNT(*) AS `rows_in_dst_window`
@@ -176,9 +181,10 @@ SELECT * FROM `simpra_dst_review` ORDER BY `table_name`, `stored_local_value` LI
 
 START TRANSACTION;
 
--- Claim the migration first: on a second run this duplicate key aborts the script before any row is
--- shifted again. Only a run that can actually convert is recorded, so neither a no-op run nor a run
--- against an unresolvable zone blocks the real one later.
+-- Claim the migration first. A second run selects no row here, since @already_applied gates it; the
+-- primary key only stops a concurrent run that read the flag before this one committed. Only a run
+-- that can actually convert is recorded, so neither a no-op run nor a run against an unresolvable
+-- zone blocks the real one later.
 -- applied_at is written with UTC_TIMESTAMP(6) because this script runs from an operator's client,
 -- which is not the UTC-pinned application connection.
 INSERT INTO `simpra_migration` (`migration_id`, `applied_at`, `from_timezone`)

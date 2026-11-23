@@ -6,6 +6,7 @@ namespace extensions\oidc_login\microsoft;
 
 use extensions\oidc_login\LoginException;
 use extensions\oidc_login\microsoft\groups\Directory;
+use extensions\oidc_login\microsoft\groups\Membership;
 use extensions\oidc_login\oidc\Audience;
 use extensions\oidc_login\oidc\Claims as TokenClaims;
 use extensions\oidc_login\oidc\Window;
@@ -20,14 +21,14 @@ use SensitiveParameter;
  */
 final readonly class IdToken
 {
-    /** @param list<string>|null $groups Group object IDs, or null when the token carried none. */
+    /** @param Membership|null $groups The inline group object IDs, or null when the token carried none. */
     private function __construct(
         public string $subject,
         public string $objectId,
         public string $tenantId,
         public string $email,
         public string $name,
-        public ?array $groups,
+        public ?Membership $groups,
         public bool $groupsOverflowed,
     ) {
     }

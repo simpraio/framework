@@ -29,7 +29,7 @@ The `before()` hook applies this budget to requests backed by a controller or te
 
 | Call | Returns | Description |
 | --- | --- | --- |
-| `Limiter::exceeded($ip, $max, $window, $scope = '')` | `bool` | Increments the fixed-window counter for this address under this policy and returns `true` when the count exceeds `$max`. Uses a hashed key in APCu - the raw IP is never stored. The window resets after `$window` seconds from the first hit, not from each hit. |
+| `Limiter::exceeded($ip, $max, $window, $scope = '')` | `bool` | Increments the fixed-window counter for this address under this policy and returns `true` when the count exceeds `$max`. Uses a hashed key in APCu - the raw IP is never stored. The window resets after `$window` seconds from the first hit, not from each hit. A `$max` or `$window` below 1 throws `InvalidArgumentException` before anything is counted. |
 
 The counter is keyed on the policy as well as the address, so a per-endpoint budget neither spends nor inherits the expiry of the application-wide one. Give each endpoint its own `$scope`: two call sites sharing a scope share a budget, which is the reason to name one. Policies differing only in `$max` or `$window` are already separate without it.
 

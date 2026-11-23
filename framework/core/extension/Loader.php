@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace core\extension;
 
+use core\config\Cast;
 use core\config\Config;
 use core\tools\Silently;
 use RuntimeException;
@@ -118,7 +119,7 @@ final class Loader
         $raw = Config::extension($name);
 
         if ($configFile === null) {
-            return filter_var($raw['enabled'] ?? true, FILTER_VALIDATE_BOOL);
+            return Cast::bool($raw['enabled'] ?? null, "extensions.{$name}.enabled", true);
         }
 
         $class = 'extensions\\' . self::namespaceName($name) . '\\Config';

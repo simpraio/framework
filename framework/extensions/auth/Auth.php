@@ -124,7 +124,7 @@ final class Auth
         $config = Config::enabled();
 
         Session::destroy();
-        User::set(['user_id' => 0, 'group_id' => 0]);
+        User::setGuest();
 
         $path = $route !== null ? Config::redirectPath($route) : $config->logoutRedirect;
 

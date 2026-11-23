@@ -30,7 +30,7 @@ final class Template
         return $this;
     }
 
-    /** @param array<string, string> $tokens */
+    /** @param array<array-key, string> $tokens */
     public function rawTokens(array $tokens): Template
     {
         if ($tokens === []) {

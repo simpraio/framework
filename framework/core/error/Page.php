@@ -24,13 +24,14 @@ final class Page
     /**
      * In debug the page shows the message, file and trace as they are, configured secrets included; only
      * text(), for STDERR and error_log, strips them. Intentional for development: project.debug stays off in production.
+     * The reference is the one the error's log entry carries, so the page leads to it.
      */
-    public function html(Throwable $e, int $status): string
+    public function html(Throwable $e, int $status, string $reference): string
     {
         try {
-            return $this->template($e, $status);
+            return $this->template($e, $status, $reference);
         } catch (Throwable) {
-            return $this->debug ? $this->fallbackDebug($e) : self::fallbackProduction();
+            return $this->debug ? $this->fallbackDebug($e) : $this->fallbackProduction($e, $status, $reference);
         }
     }
 
@@ -46,7 +47,7 @@ final class Page
         return $safe === null ? Secrets::UNCOLLECTED : implode("\n", $safe);
     }
 
-    private function template(Throwable $e, int $status): string
+    private function template(Throwable $e, int $status, string $reference): string
     {
         if ($this->view === null) {
             throw new RuntimeException('View not registered');
@@ -63,7 +64,7 @@ final class Page
                 'TITLE' => $this->title($e, $isBug),
                 'STATUS' => (string) $status,
                 'ERROR' => $this->message($e, $isBug),
-                'REFERENCE' => strtoupper(bin2hex(random_bytes(4))),
+                'REFERENCE' => $reference,
                 'DATE' => Format::datetime(),
                 'FILE' => $exposeDetails ? $e->getFile() : '',
                 'LINE' => $exposeDetails ? (string) $e->getLine() : '',
@@ -132,11 +133,23 @@ final class Page
             HTML, true);
     }
 
-    private static function fallbackProduction(): string
+    private function fallbackProduction(Throwable $e, int $status, string $reference): string
     {
-        return self::fallbackHtml('500 - Server Error', <<<HTML
-            <h1>Something went wrong</h1>
-            <p>The server encountered an error and could not complete your request. Please try again later.</p>
+        if ($status >= 500) {
+            $reference = Format::escape($reference, trim: false);
+
+            return self::fallbackHtml("{$status} - Server Error", <<<HTML
+                <h1>Something went wrong</h1>
+                <p>The server encountered an error and could not complete your request. Please try again later.</p>
+                <p>Reference: <strong>{$reference}</strong></p>
+                HTML);
+        }
+
+        $title = Format::escape($this->title($e, isBug: false), trim: false);
+
+        return self::fallbackHtml("{$status} - {$title}", <<<HTML
+            <h1>{$title}</h1>
+            <p>The request could not be completed.</p>
             HTML);
     }
 

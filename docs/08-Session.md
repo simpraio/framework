@@ -70,7 +70,7 @@ Session cookie settings live in `config/session.php`:
 return [
     'session' => [
         'name'      => 'SID',
-        'lifetime'  => 0,          // 0 = until browser close; a longer one also raises session.gc_maxlifetime to match
+        'lifetime'  => 0,          // 0 = until browser close; a longer one also raises session.gc_maxlifetime to match; negative is a config error
         'path'      => '/',
         'domain'    => '',
         'secure'    => true,

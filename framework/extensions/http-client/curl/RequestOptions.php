@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace extensions\http_client\curl;
 
+use InvalidArgumentException;
+
 final class RequestOptions
 {
     public string $method;
-    public mixed $data;
+    /** @var string|array<array-key, mixed>|null */
+    public string|array|null $data;
     /** @var array<string, scalar>|null */
     public ?array $headers;
     public ?string $cookies;
@@ -19,14 +22,27 @@ final class RequestOptions
     /** @param array<string, mixed> $options */
     public function __construct(array $options)
     {
-        $this->data = $options['data'] ?? null;
+        $this->raw = self::switch($options['raw'] ?? null, 'raw', false);
+        $this->data = Body::normalize($options['data'] ?? null, $this->raw);
         $this->method = Method::normalize($options['method'] ?? null, Body::hasData($this->data));
         $this->headers = Headers::normalize($options['headers'] ?? null);
-        $this->cookies = self::optionalString($options['cookies'] ?? null);
-        $this->raw = ($options['raw'] ?? false) === true;
-        $this->timeout = self::optionalInt($options['timeout'] ?? null);
-        $this->connectTimeout = self::optionalInt($options['connect_timeout'] ?? null);
-        $this->followRedirects = ($options['follow_redirects'] ?? true) !== false;
+        $this->cookies = self::cookies($options['cookies'] ?? null);
+        $this->timeout = Options::seconds($options['timeout'] ?? null, 'timeout');
+        $this->connectTimeout = Options::seconds($options['connect_timeout'] ?? null, 'connect_timeout');
+        $this->followRedirects = self::switch($options['follow_redirects'] ?? null, 'follow_redirects', true);
+    }
+
+    /** A boolean option as given, or its default for null: 0 or 'no' would have been read as the opposite. */
+    private static function switch(mixed $value, string $option, bool $default): bool
+    {
+        if ($value === null) {
+            return $default;
+        }
+        if (!is_bool($value)) {
+            throw new InvalidArgumentException("HTTP client {$option} rejected");
+        }
+
+        return $value;
     }
 
     /** Whether anything goes out as a body, however the verb is spelled. */
@@ -43,7 +59,8 @@ final class RequestOptions
             || (!$sameOrigin && Body::hasData($this->data));
 
         return new self([
-            'method' => $dropBody ? 'GET' : $this->method,
+            // A HEAD asks for no body back, so dropping its data leaves it a HEAD.
+            'method' => $dropBody && $this->method !== 'HEAD' ? 'GET' : $this->method,
             'data' => $dropBody ? null : $this->data,
             'headers' => $sameOrigin ? $this->headers : Headers::forOtherOrigin($this->headers),
             'cookies' => $sameOrigin ? $this->cookies : null,
@@ -54,19 +71,24 @@ final class RequestOptions
         ]);
     }
 
-    private static function optionalString(mixed $value): ?string
+    private static function cookies(mixed $value): ?string
     {
-        if (!is_scalar($value)) {
+        if ($value === null) {
             return null;
         }
 
-        $value = trim((string)$value);
+        // Anything but a path used to be dropped without a word, sending the request without its jar.
+        if (!is_string($value)) {
+            throw new InvalidArgumentException('HTTP client cookies rejected');
+        }
+
+        // Before trim(), which strips a NUL at either end. Path checks report false for one, and cURL throws a ValueError.
+        if (str_contains($value, "\0")) {
+            throw new InvalidArgumentException('HTTP client cookies rejected');
+        }
+
+        $value = trim($value);
 
         return $value !== '' ? $value : null;
-    }
-
-    private static function optionalInt(mixed $value): ?int
-    {
-        return is_int($value) || is_string($value) ? (int)$value : null;
     }
 }

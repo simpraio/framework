@@ -23,11 +23,6 @@ final readonly class Policy
         return new self(self::domains(array_key_exists('allowed_domains', $raw) ? $raw['allowed_domains'] : []));
     }
 
-    public function required(): bool
-    {
-        return $this->allowed !== [];
-    }
-
     public function refusalFor(string $hostedDomain): ?string
     {
         if (!$this->required()) {
@@ -37,13 +32,14 @@ final readonly class Policy
         return $this->satisfiedBy($hostedDomain) ? null : 'GOOGLE_LOGIN_DOMAIN_DENIED';
     }
 
-    /** Subdomains do not satisfy a parent-domain restriction. */
-    public function satisfiedBy(string $hostedDomain): bool
+    private function required(): bool
     {
-        if (!$this->required()) {
-            return true;
-        }
+        return $this->allowed !== [];
+    }
 
+    /** Subdomains do not satisfy a parent-domain restriction. */
+    private function satisfiedBy(string $hostedDomain): bool
+    {
         return in_array(strtolower(trim($hostedDomain)), $this->allowed, strict: true);
     }
 

@@ -12,7 +12,7 @@ final class Store
 {
     public const string LAYOUT_PATH_ID = 'layout';
 
-    /** @return array<string, string> */
+    /** @return array<array-key, string> id => text; a numeric id such as 404 is an integer key */
     public static function tokens(string $pathId, string $language): array
     {
         $config = Config::enabled();
@@ -33,7 +33,7 @@ final class Store
         Cache::delete(self::cacheKey($pathId, $language));
     }
 
-    /** @return array<string, string> */
+    /** @return array<array-key, string> */
     private static function fetch(string $pathId, string $language): array
     {
         $tokens = [];

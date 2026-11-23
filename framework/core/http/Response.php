@@ -146,11 +146,14 @@ final class Response
 
     public function clearCookie(string $name, string $path = '/', string $domain = ''): self
     {
-        $this->cookies[] = [
-            'name' => $name,
-            'value' => '',
-            'options' => ['expires' => time() - 42_000, 'path' => $path, 'domain' => $domain],
-        ];
+        $options = ['expires' => time() - 42_000, 'path' => $path, 'domain' => $domain];
+        // Browsers ignore a prefixed cookie set without Secure, the expired one that would clear it included.
+        $lower = strtolower($name);
+        if (str_starts_with($lower, '__host-') || str_starts_with($lower, '__secure-')) {
+            $options['secure'] = true;
+        }
+
+        $this->cookies[] = ['name' => $name, 'value' => '', 'options' => $options];
         return $this;
     }
 

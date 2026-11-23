@@ -2,6 +2,48 @@
 
 All notable changes to this project will be documented in this file.
 
+## [5.5.0] - 2026-11-23
+
+### Changed
+
+- A map that holds a numbered entry, such as `'Header: value'` inside `extensions.security.headers`, stops the boot naming the key when a later config layer merges into it, whichever layer holds the entry; the merge used to drop it.
+- `extensions.<name>.enabled` for an extension without `Config.php` is read like every other boolean: an invalid value stops extension loading instead of reading as `false`; leaving it out or `null` still means enabled.
+- A negative `session.lifetime` stops the boot with a config error naming the key, CLI scripts included. Web requests already failed, with a bare `ErrorException` from `session_set_cookie_params()`; CLI runs, which skip the session setup, used to boot.
+- `extensions.mail.smtp.timeout` is now at most 3600 seconds, including previously working longer timeouts. Extreme values of the formerly unbounded setting could overflow the reply deadline and fail sends with a `TypeError`.
+- `extensions.oidc-login.microsoft.scopes` must be an array of scope names: a string is a config error instead of being replaced by the defaults. Entries are trimmed and blank ones dropped; whitespace remaining inside a name is refused instead of requesting multiple scopes from one entry.
+- HTTP client `data` that is not a string, an array or `null` (with `raw`, an array holding anything but scalars, `null` and cURL files; without it, an array holding an object, which the form encoding sent as its properties, a `CURLFile`'s server path included), a `timeout` or `connect_timeout` that is not a whole number of seconds, a `follow_redirects` or `raw` that is neither a boolean nor `null` (`follow_redirects => 0` left redirects on), and a `cookies` value that is not a string or holds a NUL byte are refused with `HttpClientException` (`sent: false`); they were sent as an empty body (with `raw`, a scalar went out as its string form), replaced by the configured timeout, sent without the jar, or ended in an uncaught `Error`/`ValueError`.
+- `Limiter::exceeded()` throws `InvalidArgumentException` when `$max` or `$window` is below 1.
+- `required()` and `satisfiedBy()` on `google\Policy` and `microsoft\groups\Policy` are now private; `refusalFor()` is their API.
+- The demo layout puts its content in a `<main>` landmark.
+- The validator's `float()` refuses a number padded with whitespace (`' 1.5'`) with `float`, as `int()` already refused `' 15'`.
+- `microsoft\IdToken::$groups` holds the token's `Membership` (or `null`) instead of a list of group IDs, so it is normalised once rather than twice; `microsoft\Claims::groups()` returns `[Membership|null, bool]`.
+- Internal signatures: `core\error\Page::html()` takes the error reference as a third argument, `core\http\RequestPayload::json()` takes only the body, and `core\cache\Memory` lost `clear()` and the `$default` of `get()`.
+
+### Fixed
+
+- `Aliases::uri()`, and so the SEO canonical URL, adds a language prefix only when `language.available` lists the language: a single-language site got `/en/alias`, which routed to a 404.
+- The reference a production 5xx page shows is written to that error's entry in the log file as `reference`; it was a random value recorded nowhere. If the random source fails, the reference reads `UNAVAILABLE` and the error is still logged.
+- When `error.html` cannot be rendered, the production fallback page names the actual status instead of always saying 500, and a 5xx one shows the reference too.
+- `Response::clearCookie()` clears `__Host-` and `__Secure-` cookies: it sends `Secure`, without which browsers ignore the header.
+- `Cache::inc()` creates a missing counter with its TTL in one APCu call, so a rate-limit or auth-throttle counter that expired between creation and increment can no longer come back without an expiry and block an address until APCu is cleared.
+- `Cache::remember()` holds its stampede lock for at most 30 seconds, as `once()` does, instead of the entry TTL when the callback dies on a fatal error.
+- A `Config::init()` that a section refuses leaves the previous configuration whole; the compiled settings and the project, route and language sections used to switch to the refused configuration while the rest kept the old one.
+- `Format::datetime()` follows the timezone of a second `Config::init()` in the same process, and no longer reads a negative fractional timestamp as later than it is (-1.5 read as -0.5).
+- A connection reset over TLS while waiting for an SMTP reply ends as `SMTP_EMPTY_RESPONSE` (`SMTP_INVALID_RESPONSE` when part of the reply had arrived) instead of the error handler's `ErrorException`.
+- Encoded mail subjects and display names stay within RFC 2047's 76 characters per line.
+- An HTTP client `HEAD` stays a `HEAD` when redirected - with `303`, or to another origin when it carried `data` - instead of downloading the body as a `GET`.
+- After `Auth::logout()`, the rest of the request is in the guest group, like any other guest; if that group cannot be looked up, the signed-in identity is still gone and auth reads fail closed until it can.
+- `Db::delete()`, `count()` and the other where-clause helpers refuse an integer column key with `RuntimeException('Invalid identifier: …')` instead of a `TypeError`.
+- `tools/verify-vendored.php` starts git with an argument list, so a Windows checkout path holding `!` or `%` can be verified.
+- `tools/schema/migration-utc-storage.sql` writes nothing on a second run: the DST review insert was the one write not gated on the applied-migration record.
+- Translation and registry token arrays are annotated `array<array-key, string>`: a numeric key such as `404` is an integer at runtime.
+- `Cache::deletePrefix()` no longer throws a `TypeError` once an all-digit key such as `'42'` was cached in the request, which PHP stores as an integer.
+
+### Security
+
+- An `extensions.http-client.egress.allowlist` entry that is not a bare host - with a port, a scheme, a path or a `*`, or an internationalised name not in punycode - is refused at load instead of silently never matching.
+- An HTTP client form (`data` as an array without `raw`) holding a `CURLFile` is refused instead of sending the file's server-side path to the remote host; upload files with `raw`.
+
 ## [5.4.0] - 2026-11-22
 
 ### Added

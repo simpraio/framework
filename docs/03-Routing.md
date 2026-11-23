@@ -118,7 +118,7 @@ cs        spolecnost/o-nas        company  about
 de        unternehmen/ueber-uns   company  about
 ```
 
-The path column uses the same character rules as URL segments: lowercase letters, digits, and hyphens only - with `/` as the segment separator. The public alias URL is joined with the language prefix: `/{language}/{path}`.
+The path column uses the same character rules as URL segments: lowercase letters, digits, and hyphens only - with `/` as the segment separator. The public alias URL is joined with the language prefix, `/{language}/{path}`, when `language.available` lists the language; otherwise, as on a site with no URL languages, it is `/{path}`, because the router would not take the prefix off again.
 
 For reverse lookup - generating a canonical public URL from a route object - use the static helper:
 

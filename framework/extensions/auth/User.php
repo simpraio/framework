@@ -60,6 +60,8 @@ final class User
     public static function setGuest(): void
     {
         Config::enabled();
+        // Revoke the cached identity even when resolving the guest group fails.
+        self::$data = null;
         self::$data = State::guest();
     }
 }

@@ -6,6 +6,7 @@ namespace core\config;
 
 use core\http\Url;
 use core\tools\Silently;
+use RuntimeException;
 
 /**
  * When enabled, deny non-allowlisted hosts; address checking requires every resolved IP to be global.
@@ -31,13 +32,34 @@ final readonly class Egress
     {
         return new self(
             enabled: Cast::bool($egress['enabled'] ?? null, 'extensions.http-client.egress.enabled', true),
-            allowlist: Map::lowerStringList($egress, 'allowlist', 'extensions.http-client.egress.allowlist'),
+            allowlist: self::allowlist($egress),
             blockPrivateIps: Cast::bool(
                 $egress['block_private_ips'] ?? null,
                 'extensions.http-client.egress.block_private_ips',
                 true,
             ),
         );
+    }
+
+    /**
+     * An entry is compared with a URL's host, so one that cannot equal it is refused rather than never matching.
+     *
+     * @param array<string, mixed> $egress
+     * @return list<string>
+     */
+    private static function allowlist(array $egress): array
+    {
+        $field = 'extensions.http-client.egress.allowlist';
+        $hosts = Map::lowerStringList($egress, 'allowlist', $field);
+        foreach ($hosts as $host) {
+            if (Url::host($host) !== $host || str_contains($host, '*')) {
+                throw new RuntimeException(
+                    "Config: '{$field}' must hold host names alone - no scheme, port, path or wildcard, an IDN in its xn-- form and an IPv6 address in brackets - and an entry does not.",
+                );
+            }
+        }
+
+        return $hosts;
     }
 
     public function allows(string $url): bool

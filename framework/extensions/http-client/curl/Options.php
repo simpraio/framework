@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace extensions\http_client\curl;
 
+use core\tools\IntegerRange;
 use extensions\http_client\Config;
 use extensions\http_client\HttpClientException;
+use InvalidArgumentException;
 
 final class Options
 {
@@ -80,6 +82,20 @@ final class Options
     public static function callTimeout(Config $config, RequestOptions $options): int
     {
         return self::timeout($options->timeout, $config->timeout);
+    }
+
+    /** A per-request timeout as given: whole seconds, as an integer or its decimal string, or null for the configured one. */
+    public static function seconds(mixed $value, string $option): ?int
+    {
+        if ($value === null || is_int($value)) {
+            return $value;
+        }
+
+        if (!is_string($value) || !IntegerRange::fits($value)) {
+            throw new InvalidArgumentException("HTTP client {$option} rejected");
+        }
+
+        return (int)$value;
     }
 
     private static function timeout(?int $value, int $default): int

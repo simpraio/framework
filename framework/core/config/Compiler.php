@@ -81,9 +81,21 @@ final readonly class Compiler
                     is_array($value) ? 'a list' : get_debug_type($value),
                 ));
             }
-            $base[$key] = in_array($path . $key, self::KEEP_INTEGER_KEYS, strict: true)
-                ? array_replace($current, $value)
-                : self::merge(Map::stringKeyed($current), Map::stringKeyed($value), $path . $key . '.');
+            if (in_array($path . $key, self::KEEP_INTEGER_KEYS, strict: true)) {
+                $base[$key] = array_replace($current, $value);
+                continue;
+            }
+            // Either side holding a numbered entry would lose it in the merge, so both are checked.
+            $numbered = static fn(int|string $name): bool => !is_string($name);
+            if (array_any(array_keys($current), $numbered) || array_any(array_keys($value), $numbered)) {
+                throw new RuntimeException(sprintf(
+                    "Config: '%s' is a map of settings keyed by name; an entry with a numeric key cannot be merged with a later layer.",
+                    $path . $key,
+                ));
+            }
+            /** @var array<string, mixed> $current */
+            /** @var array<string, mixed> $value */
+            $base[$key] = self::merge($current, $value, $path . $key . '.');
         }
 
         return $base;

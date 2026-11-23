@@ -95,7 +95,9 @@ mode displays the exception's supplied message for 4xx as well as 5xx errors.
 `display_errors` is disabled in all modes - errors are never printed to the response by PHP itself. `Kernel::boot()` turns it off, together with call arguments in traces (`zend.exception_ignore_args`), before it loads any config, so a malformed config file, an unknown timezone or an unwritable log directory that stops the boot before the error handler is registered is not printed either, whatever `php.ini` says. The error handler sets both again when it registers.
 
 After registration, unhandled exceptions mapped to 5xx are logged and passed to registered error
-sinks, including the `error_log` database sink when enabled and attached. A 401 or 403 produces an
+sinks, including the `error_log` database sink when enabled and attached. The reference a production
+5xx page shows is the `reference` in that error's context in the log file, so a reported page can be
+found there; the `error_log` table does not record it. A 401 or 403 produces an
 access-denial warning instead; other 4xx exceptions are not logged by this handler.
 
 The file log, database sink, and uncaught-exception output on STDERR strip recognized configured

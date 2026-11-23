@@ -62,9 +62,21 @@ final readonly class Config implements JsonSerializable
             auth: Cast::bool($smtp['auth'] ?? null, 'extensions.mail.smtp.auth', true),
             username: Cast::trimmedString($smtp['username'] ?? null, 'extensions.mail.smtp.username'),
             password: Cast::string($smtp['password'] ?? null, 'extensions.mail.smtp.password'),
-            timeout: max(1, Cast::int($smtp['timeout'] ?? null, 'extensions.mail.smtp.timeout', 30)),
+            timeout: self::timeout($smtp['timeout'] ?? null),
             ehloHost: $ehloHost,
         );
+    }
+
+    /** Reply counts the timeout in nanoseconds; an unbounded one would overflow the integer deadline. */
+    private static function timeout(mixed $value): int
+    {
+        $timeout = Cast::int($value, 'extensions.mail.smtp.timeout', 30);
+
+        if ($timeout > 3600) {
+            throw new RuntimeException("Config: 'extensions.mail.smtp.timeout' must be at most 3600 seconds.");
+        }
+
+        return max(1, $timeout);
     }
 
     /** A misspelt value is refused: falling back to a mode would discard what the operator meant. */

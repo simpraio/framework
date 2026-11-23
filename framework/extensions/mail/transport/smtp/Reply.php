@@ -108,7 +108,8 @@ final class Reply
                 throw new RuntimeException('SMTP_READ_FAILED');
             }
 
-            $chunk = fgets(stream: $socket, length: 515);
+            // A connection reset over TLS raises a warning; fgets() still reports it as end of stream.
+            $chunk = Silently::call(static fn(): string|false => fgets(stream: $socket, length: 515));
 
             if ($chunk !== false || feof($socket)) {
                 return $chunk;

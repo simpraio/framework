@@ -47,8 +47,8 @@ final class Apcu
     }
 
     /**
-     * Atomically increment a counter. Creates the key with $step if it does not exist.
-     * Returns false when APCu is unavailable.
+     * Atomically increment a counter. Creates the key with $step and $ttl if it does not exist;
+     * a live key keeps its original TTL. Returns false when APCu is unavailable.
      */
     public function inc(string $key, int $step = 1, int $ttl = 0): int|false
     {
@@ -56,11 +56,9 @@ final class Apcu
             return false;
         }
 
-        $namespaced = $this->keyspace . $key;
-        $initialValue = 0;
-        apcu_add($namespaced, $initialValue, $ttl);
+        $success = false;
 
-        return apcu_inc($namespaced, $step);
+        return apcu_inc($this->keyspace . $key, $step, $success, $ttl);
     }
 
     public function delete(string $key): void

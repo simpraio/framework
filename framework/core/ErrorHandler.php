@@ -95,8 +95,14 @@ final class ErrorHandler
 
     private static function respond(Throwable $e, int $status): void
     {
+        // A random source that fails must not lose the error it was asked to label.
+        try {
+            $reference = strtoupper(bin2hex(random_bytes(4)));
+        } catch (Throwable) {
+            $reference = 'UNAVAILABLE';
+        }
         if ($status >= 500) {
-            self::log($e);
+            self::log($e, $reference);
         }
         if ($status === 401 || $status === 403) {
             self::logDenial($status);
@@ -113,7 +119,7 @@ final class ErrorHandler
             SecurityHeaders::emit(self::$debug, $status);
         }
 
-        echo self::page()->html($e, $status);
+        echo self::page()->html($e, $status, $reference);
     }
 
     /**
@@ -170,7 +176,7 @@ final class ErrorHandler
         return $e::class . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine();
     }
 
-    private static function log(Throwable $e): void
+    private static function log(Throwable $e, string $reference): void
     {
         if (self::$log === null) {
             return;
@@ -178,13 +184,14 @@ final class ErrorHandler
 
         try {
             self::$log->log(Writer::ERROR, $e::class . ': ' . $e->getMessage(), [
+                'reference' => $reference,
                 'file' => $e->getFile(),
                 'line' => $e->getLine(),
                 'trace' => $e->getTraceAsString(),
             ]);
         } catch (Throwable $writeFailure) {
             self::report('ErrorHandler: log write failed: ' . $writeFailure->getMessage());
-            self::report(self::describe($e));
+            self::report(self::describe($e) . " (reference {$reference})");
         }
 
         foreach (self::$sinks as $sink) {

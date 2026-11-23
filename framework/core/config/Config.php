@@ -67,13 +67,20 @@ final class Config
     /** @param array<string, mixed> $defaults */
     private static function hydrate(Compiler $compiler, array $defaults): void
     {
-        self::$compiled = $compiler->compile($defaults);
+        // Every section is read before any is stored, so a refused one leaves the previous configuration whole.
+        $compiled = $compiler->compile($defaults);
+        $project = Project::fromArray(self::section($compiled, 'project'));
+        $route = Route::fromArray(self::section($compiled, 'route'));
+        $language = Language::fromArray(self::section($compiled, 'language'));
+        $session = Session::fromArray(self::section($compiled, 'session'));
+        $log = Log::fromArray(self::section($compiled, 'log'));
 
-        self::$project = Project::fromArray(self::section('project'));
-        self::$route = Route::fromArray(self::section('route'));
-        self::$language = Language::fromArray(self::section('language'));
-        self::$session = Session::fromArray(self::section('session'));
-        self::$log = Log::fromArray(self::section('log'));
+        self::$compiled = $compiled;
+        self::$project = $project;
+        self::$route = $route;
+        self::$language = $language;
+        self::$session = $session;
+        self::$log = $log;
         self::$extensionConfigs = [];
         self::$database = null;
     }
@@ -108,7 +115,7 @@ final class Config
             throw new RuntimeException('Missing required config paths: ' . implode(', ', $missing));
         }
 
-        return self::$database = Database::fromArray(self::section('database'));
+        return self::$database = Database::fromArray(self::section(self::$compiled, 'database'));
     }
 
     public static function session(): Session
@@ -139,7 +146,7 @@ final class Config
      */
     public static function extension(string $name): array
     {
-        return Map::section(self::section('extensions'), $name);
+        return Map::section(self::section(self::$compiled, 'extensions'), $name);
     }
 
     /**
@@ -178,10 +185,13 @@ final class Config
         }
     }
 
-    /** @return array<string, mixed> */
-    private static function section(string $name): array
+    /**
+     * @param array<string, mixed> $compiled
+     * @return array<string, mixed>
+     */
+    private static function section(array $compiled, string $name): array
     {
         /** @var array<string, mixed> */
-        return self::$compiled[$name] ?? [];
+        return $compiled[$name] ?? [];
     }
 }

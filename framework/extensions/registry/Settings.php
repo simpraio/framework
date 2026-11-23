@@ -13,7 +13,7 @@ final class Settings
         return Store::get(self::GROUP, $key, Store::LANGUAGE_AGNOSTIC) ?? $default;
     }
 
-    /** @return array<string, string> */
+    /** @return array<array-key, string> key => value; a numeric key such as '1' is an integer key */
     public static function all(): array
     {
         return Store::group(self::GROUP, Store::LANGUAGE_AGNOSTIC);

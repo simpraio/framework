@@ -39,7 +39,7 @@ final class Store
         return self::group($group, $language)[$key] ?? null;
     }
 
-    /** @return array<string, string> */
+    /** @return array<array-key, string> key => value; a numeric key such as '1' is an integer key */
     public static function group(string $group, string $language): array
     {
         $config = Config::enabled();
@@ -59,7 +59,7 @@ final class Store
         Cache::delete(self::cacheKey($group, $language));
     }
 
-    /** @return array<string, string> */
+    /** @return array<array-key, string> */
     private static function fetch(string $group, string $language): array
     {
         $tokens = [];

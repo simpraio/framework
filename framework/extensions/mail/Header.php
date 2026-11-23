@@ -12,8 +12,11 @@ final class Header
     /** RFC 5322 2.1.1: a line carries at most 998 octets before its CRLF. */
     public const int MAX_LINE_BYTES = 998;
 
-    /** RFC 2047 encoded-words are limited to 75 characters; 45 input bytes encode to 60. */
-    private const int ENCODED_WORD_INPUT_BYTES = 45;
+    /**
+     * RFC 2047 2: a line holding an encoded-word is at most 76 characters. 39 input bytes encode to
+     * 52, so "Subject: " and the 12 characters around the base64 leave the first line at 73.
+     */
+    private const int ENCODED_WORD_INPUT_BYTES = 39;
 
     private const int PARAMETER_SEGMENT_BYTES = 60;
 
@@ -37,7 +40,8 @@ final class Header
             preg_match('/^[\x20-\x7E]+$/D', $rendered) !== 1
             || strlen('From: ' . $rendered . ' <' . $email . '>') > self::MAX_LINE_BYTES
         ) {
-            $rendered = self::encode($name, force: true);
+            // The address goes on a line of its own: after a full encoded-word it would pass 76 characters.
+            return self::encode($name, force: true) . self::EOL . ' <' . $email . '>';
         }
 
         return $rendered . ' <' . $email . '>';

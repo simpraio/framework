@@ -209,7 +209,7 @@ final class Db
     /**
      * Null means IS NULL; arrays mean IN; an empty array matches nothing.
      *
-     * @param array<string, mixed> $where
+     * @param array<array-key, mixed> $where
      * @return array{0: string, 1: list<mixed>}
      */
     private static function whereClause(array $where): array
@@ -219,7 +219,7 @@ final class Db
 
         /** @var mixed $value */
         foreach ($where as $column => $value) {
-            $col = self::ident($column);
+            $col = self::ident((string)$column);
 
             if ($value === null) {
                 $conditions[] = $col . ' IS NULL';
