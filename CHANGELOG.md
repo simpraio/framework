@@ -2,7 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
-## [5.5.0] - 2026-11-23
+## [5.5.0] - 2026-12-04
+
+### Added
+
+- `project.error_assets` maps `error.html` tokens to files under `public/`. Each token carries that file's version, as `core\tools\Assets::version()` gives a layout, so the error page can write `app.css?v={CSS_VERSION}`. Until now nothing told it the version, and a page served right after a deploy could pair the new markup with last release's cached stylesheet. A malformed map, a lower-case or built-in token name, or a path leaving `public/` stops the boot naming the key. Like header names, its token names are yours to add in any layer: the misspelt-key check does not judge them.
+- `error.html` gets an `IsOther` block, true for any status that is neither 403, 404 nor 5xx (400, 405, 419, 429, ...). Exactly one of `Is403`, `Is404`, `IsBug` and `IsOther` is now true, so a template no longer has to render a generic message beside the named ones and hide it with CSS. The shipped `error.html` uses it.
+- `ErrorHandler::register()` takes an optional fourth argument, `?Assets $assets`, which the Kernel passes. The three-argument call stays valid; without it the asset tokens are empty.
 
 ### Changed
 
@@ -22,7 +28,7 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 
 - `Aliases::uri()`, and so the SEO canonical URL, adds a language prefix only when `language.available` lists the language: a single-language site got `/en/alias`, which routed to a 404.
-- The reference a production 5xx page shows is written to that error's entry in the log file as `reference`; it was a random value recorded nowhere. If the random source fails, the reference reads `UNAVAILABLE` and the error is still logged.
+- The reference a production 5xx page shows is written to that error's entry in the log file as `reference`; it was a random value recorded nowhere. If the random source fails, the reference reads `UNAVAILABLE` and the error is still logged. A writer that could not collect the configured secrets logs only its placeholder line, without the reference ([Configuration: Log Settings](docs/02-Configuration.md#log-settings)).
 - When `error.html` cannot be rendered, the production fallback page names the actual status instead of always saying 500, and a 5xx one shows the reference too.
 - `Response::clearCookie()` clears `__Host-` and `__Secure-` cookies: it sends `Secure`, without which browsers ignore the header.
 - `Cache::inc()` creates a missing counter with its TTL in one APCu call, so a rate-limit or auth-throttle counter that expired between creation and increment can no longer come back without an expiry and block an address until APCu is cleared.
@@ -38,6 +44,7 @@ All notable changes to this project will be documented in this file.
 - `tools/schema/migration-utc-storage.sql` writes nothing on a second run: the DST review insert was the one write not gated on the applied-migration record.
 - Translation and registry token arrays are annotated `array<array-key, string>`: a numeric key such as `404` is an integer at runtime.
 - `Cache::deletePrefix()` no longer throws a `TypeError` once an all-digit key such as `'42'` was cached in the request, which PHP stores as an integer.
+- The plain-text alternative of an HTML mail removes bidirectional embeddings, overrides and isolates (U+202A-U+202E, U+2066-U+2069) from all of its text, raw or as entities. An override left open in link text or before it, such as `Pay now&#x202E;` from user data in a template, displayed the `(url)` spelled out after the link reordered, and the address is what a reader checks. Wrapping the address in an isolate instead is not enough: past the nesting depth of 125 that the bidirectional algorithm allows, an isolate is ignored and the address stays reversed. LRM and RLM stay, and the HTML part is unchanged.
 
 ### Security
 

@@ -12,6 +12,7 @@ use core\http\Url;
 use core\log\NativeLog;
 use core\log\Secrets;
 use core\log\Writer;
+use core\tools\Assets;
 use ErrorException;
 use Throwable;
 
@@ -20,6 +21,7 @@ final class ErrorHandler
     private static bool $debug = true;
     private static ?Writer $log = null;
     private static ?View $view = null;
+    private static ?Assets $assets = null;
     private static bool $rendering = false;
 
     /** @var list<callable(Throwable): void> */
@@ -31,11 +33,13 @@ final class ErrorHandler
         self::$sinks[] = $sink;
     }
 
-    public static function register(bool $debug, Writer $log, View $view): void
+    /** `$assets` lets error.html version the files project.error_assets names (core\error\Page). */
+    public static function register(bool $debug, Writer $log, View $view, ?Assets $assets = null): void
     {
         self::$debug = $debug;
         self::$log = $log;
         self::$view = $view;
+        self::$assets = $assets;
 
         error_reporting(E_ALL);
         ini_set(option: 'display_errors', value: '0');
@@ -210,6 +214,6 @@ final class ErrorHandler
 
     private static function page(): Page
     {
-        return new Page(self::$debug, self::$view);
+        return new Page(self::$debug, self::$view, self::$assets);
     }
 }

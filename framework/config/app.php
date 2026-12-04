@@ -11,6 +11,7 @@ return [
         'debug' => false,
 
         'max_json_depth' => 64,
+        'error_assets' => [],
     ],
     'route' => [
         'default_module' => 'main',

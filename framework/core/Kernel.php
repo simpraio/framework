@@ -17,6 +17,7 @@ use core\http\Router;
 use core\http\Url;
 use core\log\Writer as LogWriter;
 use core\session\Store as SessionStore;
+use core\tools\Assets;
 use core\tools\Silently;
 use ReflectionClass;
 use RuntimeException;
@@ -71,7 +72,12 @@ final class Kernel
         Log::init($container->log());
         $container->log()->prune();
 
-        ErrorHandler::register(debug: Config::project()->debug, log: $container->log(), view: $container->view());
+        ErrorHandler::register(
+            debug: Config::project()->debug,
+            log: $container->log(),
+            view: $container->view(),
+            assets: new Assets($paths->public),
+        );
 
         Db::init($container->db(...));
         Request::init($container->request());

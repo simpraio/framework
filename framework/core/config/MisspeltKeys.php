@@ -30,8 +30,8 @@ final class MisspeltKeys
         'read_timeout' => 0,
     ];
 
-    /** Header names are the operator's to add, and HTTP compares them case-insensitively. */
-    private const array OPEN_MAPS = ['extensions.security.headers'];
+    /** Header names and error-page asset tokens are the operator's to add. */
+    private const array OPEN_MAPS = ['extensions.security.headers', 'project.error_assets'];
 
     /**
      * @param array<string, mixed> $declared the committed defaults

@@ -9,7 +9,8 @@
 --
 -- Run it through a client that stops at the first error and leaves the transaction uncommitted,
 -- which `mariadb <database> < this-file.sql` does. A client that continues past an error or commits
--- each statement is guarded against below, but is still the wrong way to run a migration.
+-- each statement is guarded against a second run after this one, but not against one running at the
+-- same time, and is still the wrong way to run a migration.
 --
 -- Run it as an account that may UPDATE the framework tables, CREATE the bookkeeping tables below,
 -- and SELECT from `mysql`.`time_zone_*`, which the DST pre-flight reads. The application's own
@@ -182,7 +183,8 @@ SELECT * FROM `simpra_dst_review` ORDER BY `table_name`, `stored_local_value` LI
 START TRANSACTION;
 
 -- Claim the migration first. A second run selects no row here, since @already_applied gates it; the
--- primary key only stops a concurrent run that read the flag before this one committed. Only a run
+-- primary key only stops a concurrent run that read the flag before this one committed, and only on
+-- a client that halts at that duplicate key: one that continues runs the UPDATEs below again. Only a run
 -- that can actually convert is recorded, so neither a no-op run nor a run against an unresolvable
 -- zone blocks the real one later.
 -- applied_at is written with UTC_TIMESTAMP(6) because this script runs from an operator's client,

@@ -6,7 +6,8 @@ namespace extensions\mail;
 
 /**
  * The text alternative of an HTML body: tags and comments removed, entities decoded, style, script and title
- * left out, a line for each block, and web and mail links spelled out as "text (url)".
+ * left out, a line for each block, web and mail links spelled out as "text (url)", and no bidirectional
+ * embedding, override or isolate left to reorder an address.
  *
  * Tags are read with HtmlTag's rule that a quote opens a value only straight after "=", so `class=a'b` cannot
  * swallow the text after the tag as it does in strip_tags(). Every scan moves forward, so the time taken grows
@@ -25,6 +26,16 @@ final class PlainText
         'address', 'article', 'aside', 'blockquote', 'br', 'dd', 'div', 'dl', 'dt', 'figcaption', 'figure', 'footer',
         'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hr', 'li', 'main', 'nav', 'ol', 'p', 'pre', 'section', 'table',
         'tr', 'ul',
+    ];
+
+    /**
+     * Embeddings, overrides, their terminator and isolates, removed from all of the text: one left open before an
+     * address spelled out after a link reorders it, and an isolate around the address would not stop it, since
+     * the bidirectional algorithm ignores one nested past its depth of 125. LRM and RLM reorder nothing that
+     * follows, and right-to-left text needs them.
+     */
+    private const array DIRECTIONAL_CONTROLS = [
+        "\u{202A}", "\u{202B}", "\u{202C}", "\u{202D}", "\u{202E}", "\u{2066}", "\u{2067}", "\u{2068}", "\u{2069}",
     ];
 
     private string $text = '';
@@ -69,7 +80,8 @@ final class PlainText
         $this->write(substr($this->html, $at));
         $this->closeLink();
 
-        return self::tidy($this->text);
+        // Link text loses them in closeLink() already, where its edges are read; this takes them from the rest.
+        return self::tidy(str_replace(self::DIRECTIONAL_CONTROLS, replace: '', subject: $this->text));
     }
 
     /**
@@ -152,6 +164,7 @@ final class PlainText
         if ($this->linkText === null) {
             return;
         }
+        $this->linkText = str_replace(self::DIRECTIONAL_CONTROLS, replace: '', subject: $this->linkText);
         // At either end a no-break space separates like a space, and link text of nothing else, as spacer markup
         // leaves, is none. Two spaces for its two bytes keep every offset in $edges an offset in the text.
         $edges = str_replace("\u{A0}", replace: '  ', subject: $this->linkText);

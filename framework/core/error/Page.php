@@ -10,15 +10,21 @@ use core\config\Config;
 use core\http\HttpException;
 use core\log\NativeLog;
 use core\log\Secrets;
+use core\tools\Assets;
 use core\tools\Format;
 use RuntimeException;
 use Throwable;
 
 final class Page
 {
+    /** The tokens error.html always gets; project.error_assets may not reuse their names. */
+    public const array TOKENS = ['PROJECT', 'TITLE', 'STATUS', 'ERROR', 'REFERENCE', 'DATE', 'FILE', 'LINE', 'TRACE', 'URL'];
+
+    /** `$assets` versions the files project.error_assets names; without it those tokens are empty. */
     public function __construct(
         private readonly bool $debug,
         private readonly ?View $view,
+        private readonly ?Assets $assets = null,
     ) {}
 
     /**
@@ -70,11 +76,14 @@ final class Page
                 'LINE' => $exposeDetails ? (string) $e->getLine() : '',
                 'TRACE' => $exposeDetails ? $e->getTraceAsString() : '',
                 'URL' => $url,
-            ])
+            ] + $this->assetTokens())
             ->blocks([
                 'Is403' => $status === 403,
                 'Is404' => $status === 404,
                 'IsBug' => $isBug,
+                // Every other refusal (400, 405, 419, 429, ...): one generic message, so error.html
+                // never has to render it beside the named ones and hide it with CSS.
+                'IsOther' => !$isBug && !in_array($status, [403, 404], strict: true),
                 'IsDebug' => $this->debug && $isBug,
                 'IsNotDebug' => !$this->debug && $isBug,
             ])
@@ -105,6 +114,25 @@ final class Page
         }
 
         return $e instanceof HttpException ? $e->publicMessage() : '';
+    }
+
+    /**
+     * The tokens project.error_assets names, each holding that file's version as a layout gets it, so the
+     * page can version its stylesheet links: served right after a deploy, it would otherwise pair the new
+     * markup with last release's cached stylesheet. Empty values without `$assets`, and no tokens at all
+     * when the failure came before the configuration was loaded.
+     *
+     * @return array<string, string>
+     */
+    private function assetTokens(): array
+    {
+        try {
+            $paths = Config::project()->errorAssets;
+        } catch (Throwable) {
+            return [];
+        }
+
+        return $this->assets === null ? array_fill_keys(array_keys($paths), value: '') : array_map($this->assets->version(...), $paths);
     }
 
     private static function projectName(): string

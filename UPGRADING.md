@@ -119,7 +119,11 @@ send time.
 8. `Limiter::exceeded()` throws `InvalidArgumentException` when `$max` or `$window` is below 1. A zero window
    used to block the address until APCu was cleared.
 9. If code calls `required()` or `satisfiedBy()` on `extensions\oidc_login\google\Policy` or
-   `extensions\oidc_login\microsoft\groups\Policy`, use `refusalFor()`: both are private now.
+   `extensions\oidc_login\microsoft\groups\Policy`: both are private now. `refusalFor()` returns `null` when
+   sign-in is allowed, also when no restriction is configured, and a refusal code otherwise, so the usual
+   `!$policy->required() || $policy->satisfiedBy($x)` becomes `$policy->refusalFor($x) === null`. The
+   Microsoft one takes a `Membership`, not a list: `refusalFor(Membership::of($groups))`. `required()` alone
+   becomes `$policy->allowed !== []`.
 10. If code calls the internal `core\error\Page::html()` or `core\http\RequestPayload::json()` directly:
     `Page::html()` takes the error reference as a third argument, and `RequestPayload::json()` takes only the
     body; the content type is checked by `Request::json()` before it is called. Code reading
@@ -146,6 +150,13 @@ send time.
 - An HTTP client `HEAD` redirected with `303` stays a `HEAD`.
 - Encoded mail subjects and display names are folded at 76 characters; an encoded display name puts the
   address on its own folded line.
+- The plain-text alternative of an HTML mail no longer carries bidirectional embeddings, overrides or
+  isolates (U+202A-U+202E, U+2066-U+2069); LRM and RLM stay, and the HTML part is unchanged.
+- New and optional: `project.error_assets` gives `error.html` the version of the stylesheets it links, and an
+  `IsOther` block is true for every status that is neither 403, 404 nor 5xx. A project's own
+  `templates/error.html` keeps working without either; to use the versions, set the key in
+  `config/app.php` and print its tokens in the template.
+  `ErrorHandler::register()` takes an optional fourth argument for it, which the Kernel passes.
 
 ## 5.3.0 -> 5.4.0
 

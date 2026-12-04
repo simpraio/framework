@@ -129,7 +129,7 @@ The `http-client` extension enforces an egress allowlist (`extensions.http-clien
 The NAT64 prefix is not a blanket exception: an address under `64:ff9b::/96` is allowed only when
 its embedded IPv4 address is globally routable too.
 
-The client follows up to five HTTP redirects manually instead of using cURL's automatic redirect handling, so each `Location` target is rechecked before the next request is made. When a redirect changes origin, the next hop keeps only the caller's `Accept`, `Accept-Encoding`, `Accept-Language`, `User-Agent`, `Cache-Control` and `Pragma` headers - an allowlist, because a list of credential names always misses one - drops the cookie jar, and turns a request that carried a body into a bodiless `GET`, even on a `307` or `308`; a bodiless request keeps its method.
+The client follows up to five HTTP redirects manually instead of using cURL's automatic redirect handling, so each `Location` target is rechecked before the next request is made. When a redirect changes origin, the next hop keeps only the caller's `Accept`, `Accept-Encoding`, `Accept-Language`, `User-Agent`, `Cache-Control` and `Pragma` headers - an allowlist, because a list of credential names always misses one - drops the cookie jar, and turns a request that carried a body into a bodiless `GET`, even on a `307` or `308`, except that a `HEAD` stays a `HEAD`. A bodiless request keeps its method, apart from the `303` and `POST` rules described in [HTTP Client: Redirects](16-Extensions-Httpclient.md#redirects).
 
 ## Production Checklist
 

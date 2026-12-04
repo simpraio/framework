@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace core\config\dto;
 
 use core\config\Cast;
+use core\error\Page;
 use core\http\Url;
 use RuntimeException;
 
 final readonly class Project
 {
-    /** @param list<string> $allowedHosts */
+    /**
+     * @param list<string> $allowedHosts
+     * @param array<string, string> $errorAssets error.html token => public asset path (core\error\Page)
+     */
     public function __construct(
         public string $name,
         public string $timezone,
@@ -18,6 +22,7 @@ final readonly class Project
         public array $allowedHosts,
         public bool $debug,
         public int $maxJsonDepth,
+        public array $errorAssets = [],
     ) {
     }
 
@@ -40,7 +45,37 @@ final readonly class Project
             allowedHosts: array_map(self::allowedHost(...), array_values($hosts)),
             debug: Cast::bool($raw['debug'] ?? null, 'project.debug'),
             maxJsonDepth: max(1, Cast::int($raw['max_json_depth'] ?? null, 'project.max_json_depth', 64)),
+            errorAssets: self::errorAssets($raw['error_assets'] ?? []),
         );
+    }
+
+    /**
+     * Token names error.html prints ({CSS_VERSION}) mapped to files under public/ whose version they
+     * carry. A name must be upper-case and not one of the page's own tokens; a path must stay inside
+     * public/, since it reaches filemtime().
+     *
+     * @return array<string, string>
+     */
+    private static function errorAssets(mixed $value): array
+    {
+        $example = "e.g. ['CSS_VERSION' => '/assets/css/app.css']";
+        if (!is_array($value) || ($value !== [] && array_is_list($value))) {
+            throw new RuntimeException("Config: 'project.error_assets' must map token names to asset paths, {$example}; got " . get_debug_type($value));
+        }
+        $assets = [];
+        /** @var mixed $path */
+        foreach ($value as $token => $path) {
+            $token = (string) $token;
+            if (preg_match('/^[A-Z][A-Z0-9_]*$/D', $token) !== 1 || in_array($token, Page::TOKENS, strict: true)) {
+                throw new RuntimeException("Config: 'project.error_assets' token '{$token}' must be an upper-case name the error page does not set itself, {$example}");
+            }
+            if (!is_string($path) || preg_match('#^/[A-Za-z0-9._/-]+$#D', $path) !== 1 || preg_match('#(^|/)\.\.(/|$)#D', $path) === 1) {
+                throw new RuntimeException("Config: 'project.error_assets.{$token}' must be a path under public/ starting with '/', of letters, digits, '.', '_', '-' and '/' only and with no '..' segment, {$example}");
+            }
+            $assets[$token] = $path;
+        }
+
+        return $assets;
     }
 
     /** An entry is compared with the Host header's host part, so one that cannot equal it is refused. */

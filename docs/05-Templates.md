@@ -135,7 +135,7 @@ Partials are just templates - same file format, same token and block API, no spe
 ->tokens(array<string, string> $tokens): Template
 
 // unescaped replacement - use only for trusted HTML you produced
-->rawTokens(array<string, string> $tokens): Template
+->rawTokens(array<array-key, string> $tokens): Template
 
 // conditional block visibility
 ->blocks(array<string, bool|string> $blocks): Template

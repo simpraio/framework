@@ -26,7 +26,7 @@ Layers are deep-merged: nested maps (associative arrays) merge recursively, so o
 
 **A PHP warning or notice raised while a layer file runs stops the boot** with an `ErrorException` naming the file and the line, never PHP's own text, which can quote a value. The configuration is read before the framework's error handler exists, so `'ca' => $caPath` with `$caPath` undefined used to be logged and the boot went on with `null`, which the TLS settings read as no TLS. The layer runs with every warning reported, whatever php.ini's `error_reporting` masks; a deprecation php.ini hides stays hidden. A deprecation does not stop the boot, and neither does a warning the layer silences itself with `@`.
 
-**A misspelt local key stops the boot.** Nothing reads a key the framework does not know, so `project.allowed_host` would leave the Host check off and `extensions.csrf.enabeld` would leave CSRF off, silently. A local key that is within one edit of a declared key at the same place - two for a key of eight characters or more; letter case is ignored, and two swapped neighbours count as one edit - stops the boot with one config error naming every such key and the key it resembles, never a value. Declared means set by a committed `config/*.php` file, plus the `database` keys, which have no committed file. A key that resembles none is not judged, so credentials and a product's own settings can stay out of committed config. Nor is a key shaped unlike the one it resembles: a map is judged against a declared map only when the two share at least one key, so a product's local-only `blog`, `routes` or `sessions` section boots beside `log`, `route` and `session`, while `'sesion' => ['secure' => false]` is refused. Where the keys are not settings - header names, the maps inside a product's own section, and a declared empty array such as `database.options` - any map near the key is judged. A scalar or a list is judged only against a key that is not a map, and `[]` near a map is not judged, since it would change nothing even spelt right. The framework's own sections (`project`, `route`, `language`, `session`, `log`, `database`, `extensions`) are compared at every depth, except the names under `extensions.security.headers`, which are yours to add; a product's own section is compared at its own keys only. If a flagged key is meant, declare it in a committed config file. The check runs against the bundled defaults, so clear the bundle after changing `config/*.php` (see [Bundle Directory](#bundle-directory)). Environment variables map to fixed keys and are not checked.
+**A misspelt local key stops the boot.** Nothing reads a key the framework does not know, so `project.allowed_host` would leave the Host check off and `extensions.csrf.enabeld` would leave CSRF off, silently. A local key that is within one edit of a declared key at the same place - two for a key of eight characters or more; letter case is ignored, and two swapped neighbours count as one edit - stops the boot with one config error naming every such key and the key it resembles, never a value. Declared means set by a committed `config/*.php` file, plus the `database` keys, which have no committed file. A key that resembles none is not judged, so credentials and a product's own settings can stay out of committed config. Nor is a key shaped unlike the one it resembles: a map is judged against a declared map only when the two share at least one key, so a product's local-only `blog`, `routes` or `sessions` section boots beside `log`, `route` and `session`, while `'sesion' => ['secure' => false]` is refused. Where the keys are not settings - header names, error-page asset tokens, the maps inside a product's own section, and a declared empty array such as `database.options` - any map near the key is judged. A scalar or a list is judged only against a key that is not a map, and `[]` near a map is not judged, since it would change nothing even spelt right. The framework's own sections (`project`, `route`, `language`, `session`, `log`, `database`, `extensions`) are compared at every depth, except the names under `extensions.security.headers` and the tokens under `project.error_assets`, which are yours to add; a product's own section is compared at its own keys only. If a flagged key is meant, declare it in a committed config file. The check runs against the bundled defaults, so clear the bundle after changing `config/*.php` (see [Bundle Directory](#bundle-directory)). Environment variables map to fixed keys and are not checked.
 
 Spelling checks compare string keys only, never integer option identifiers or list indexes.
 This does not change which keys a configuration DTO accepts: `database.options` takes string keys
@@ -49,8 +49,25 @@ Defined in `config/app.php` under the `project` key:
     'allowed_hosts' => [],              // Host header whitelist - empty disables check
     'debug'         => false,           // true exposes stack traces - never in production
     'max_json_depth' => 64,             // JSON request body nesting limit
+    'error_assets'  => [],              // error.html token => public asset path, e.g. ['CSS_VERSION' => '/assets/css/app.css']
 ],
 ```
+
+`error_assets` lets `templates/error.html` version its stylesheet links the way a layout does with
+`core\tools\Assets::version()`. The error page is rendered by the error handler, not by a controller,
+so it cannot compute the version itself. Each entry becomes a token holding that file's version (its
+modification time, or `1` when the file is missing): with `['CSS_VERSION' => '/assets/css/app.css']`,
+write `href="/assets/css/app.css?v={CSS_VERSION}"`. Without the entry, a page served right after a
+deploy can pair the new markup with a stylesheet the browser cached from the previous release. A
+token must be an upper-case name the page does not set itself (`TITLE`, `STATUS`, ...), and a path
+must start with `/`, stay inside `public/` (no `..` segment) and hold only ASCII letters, digits,
+`.`, `_`, `-` and `/`, so `app@2x.css` or a non-ASCII name is refused; anything else stops the boot
+naming the key.
+
+`error.html` gets the tokens `PROJECT`, `TITLE`, `STATUS`, `ERROR`, `REFERENCE`, `DATE`, `FILE`,
+`LINE`, `TRACE` and `URL` (the detail tokens are empty in production), and exactly one of the blocks
+`Is403`, `Is404`, `IsBug` (5xx) and `IsOther` (any other status, such as 400, 405 or 429) is true;
+`IsDebug` and `IsNotDebug` split `IsBug` by mode.
 
 Overrideable via env: `SIMPRA_PROJECT_URL`, `SIMPRA_DEBUG`.
 
@@ -159,7 +176,8 @@ Secret collection itself is limited to 32 map levels, 5,000 entries and 256 KiB 
 and unique secret values. Shared secret strings are collected only once. If the scan exceeds
 these limits or fails, the writer omits the entire caller message and context, writing only
 `[REDACTED: configured secrets could not be collected safely]` for each line for the rest of
-that writer's lifetime; STDERR and `error_log` get the same placeholder in place of the message. A partial scan is never treated as complete redaction. Simplify a
+that writer's lifetime, a 5xx error's `reference` included: the error page still shows one, but
+no log line records it until the config is simplified. STDERR and `error_log` get the same placeholder in place of the message. A partial scan is never treated as complete redaction. Simplify a
 recursive or oversized application config to restore ordinary log payloads.
 
 ## Database
