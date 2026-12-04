@@ -30,9 +30,9 @@ The report lists each mark with time elapsed since the start of the request and 
 ```
 <!--
 [Profiler]
-  auth.check                                    2.341 ms  (+ 2.341 ms)
-  db.user_query                                 4.872 ms  (+ 2.531 ms)
-  template.render                               6.104 ms  (+ 1.232 ms)
+  auth.check                                    2.341 ms  (+  2.341 ms)
+  db.user_query                                 4.872 ms  (+  2.531 ms)
+  template.render                               6.104 ms  (+  1.232 ms)
   TOTAL                                         6.104 ms
 -->
 ```

@@ -1253,7 +1253,7 @@ so existing rows must be converted before any v5 writer is allowed to run.
    second argument. Database sessions are always UTC and the DTO no longer has a timezone
    property.
 3. If any code builds a database connection with `PDO::MYSQL_ATTR_INIT_COMMAND` or
-   `Pdo\\Mysql::ATTR_INIT_COMMAND`, remove it. The framework reserves that connection option
+   `Pdo\Mysql::ATTR_INIT_COMMAND`, remove it. The framework reserves that connection option
    for `SET time_zone = '+00:00'` and refuses a connection carrying an application value
    rather than silently overwriting it. Run additional session statements explicitly after
    connecting instead. (`database.options` only passes string keys through, so a PDO

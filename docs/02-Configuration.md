@@ -221,7 +221,7 @@ MySQL connection sessions are always pinned to `+00:00`, so database defaults su
 controls user-facing display and input, not storage.
 
 The framework reserves the MySQL init-command PDO option to establish UTC before the first
-statement. Do not set `PDO::MYSQL_ATTR_INIT_COMMAND` or `Pdo\\Mysql::ATTR_INIT_COMMAND`; a
+statement. Do not set `PDO::MYSQL_ATTR_INIT_COMMAND` or `Pdo\Mysql::ATTR_INIT_COMMAND`; a
 connection carrying an application value for it is refused rather than silently overwritten.
 Execute any additional session setup explicitly after connecting.
 
