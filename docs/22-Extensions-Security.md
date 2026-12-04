@@ -63,7 +63,7 @@ To add a header from a controller directly, use the response object:
 Response::html($body)->header('X-Custom-Header', 'value');
 ```
 
-The security extension runs in `after()`. If it configures the same header name as your controller response, the extension value is the final value - except a cache header, where the response's own policy stands unless the response is bound to one visitor and the policy lets a shared cache keep it (see [Caching](#caching)). Put route-specific exceptions in config or set the configured value to an empty string to suppress that header globally.
+The security extension runs in `after()`. If it configures the same header name as your controller response, the extension value is the final value - except a cache header, where the response's own policy stands unless the response is bound to one visitor and the policy lets a shared cache keep it (see [Caching](#caching)). There is no per-route exception: to let a controller's own value stand, set the configured value to an empty string, which leaves that header out for every response.
 
 ## Example
 

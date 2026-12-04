@@ -83,8 +83,9 @@ send time.
    `framework.local.php`), the boot now stops with a config error naming the key, whichever layer holds the
    entry. The merge used to drop it silently: write it as `'Header' => 'value'`.
 2. If an extension without its own `Config.php` - a product extension - sets `enabled` to something that
-   is not a boolean (`'ture'`, `2`, `' '`), loading extensions now stops naming `extensions.<name>.enabled`.
-   It used to be read as `false`. Leaving `enabled` out, or setting it to `null`, still means enabled.
+   cannot be read as a boolean (`'ture'`, `2`, `' '`), loading extensions now stops naming
+   `extensions.<name>.enabled`. It used to be read as `false`. Boolean spellings such as `'false'` and
+   `0` remain accepted. Leaving `enabled` out, or setting it to `null`, still means enabled.
 3. A negative `session.lifetime` is now refused with a config error naming the key, in CLI scripts and cron
    jobs too. Web requests already failed, with a bare `ErrorException`, but a CLI run skips the session setup
    and used to boot with it: check the config a CLI tool reads. Use `0` for a cookie that lasts until the
@@ -105,17 +106,17 @@ send time.
    before controllers, hooks or templates run, even when the extension or Microsoft provider is disabled.
    Sign-in calls also read these settings; no sign-in blocks need to be present to trigger validation.
 7. HTTP client calls: `data` must be a string, an array or `null`, and `timeout`/`connect_timeout` whole
-   seconds (an integer or a decimal string). Anything else - an integer or object as `data`, `0.5` as a
-   timeout - now throws `HttpClientException` with `$sent === false`; it used to send an empty body (with
-   `raw`, a scalar went out as its string form) or use the configured timeout. With `raw`, an array's values
-   must be scalars, `null` or cURL files: an object or a nested array inside it is refused too. Without
-   `raw`, an array may hold no object at any depth: the form encoding sent its properties, so a `CURLFile`
-   there sent its server-side path; pass `raw => true` to upload a file. Cyclic form arrays are refused
-   the same way. `cookies` must be a string path or `null` for no jar, and a path containing a NUL byte is
-   refused the same way. Non-scalar values used to be ignored, sending the request without the jar; other
-   scalars were converted to strings. A timeout of `0` or less still means the configured one.
-   `follow_redirects` and `raw` take `true`, `false` or `null` (the default); `follow_redirects => 0` used
-   to leave redirects on and `raw => 1` to leave raw off.
+   seconds (an integer or a decimal string), or `null` for the configured value. Anything else - an integer or
+   object as `data`, `0.5` as a timeout - now throws `HttpClientException` with `$sent === false`; it used to
+   send an empty body (with `raw`, a scalar went out as its string form) or use the configured timeout. With
+   `raw`, an array's values must be scalars, `null` or cURL files: an object or a nested array inside it is
+   refused too. Without `raw`, an array may hold no object at any depth: the form encoding sent its
+   properties, so a `CURLFile` there sent its server-side path; pass `raw => true` to upload a file. Cyclic
+   form arrays are refused the same way. `cookies` must be a string path or `null` for no jar, and a path
+   containing a NUL byte is refused the same way. Non-scalar values used to be ignored, sending the request
+   without the jar; other scalars were converted to strings. A timeout of `0` or less still means the
+   configured one. `follow_redirects` and `raw` take `true`, `false` or `null` (the default);
+   `follow_redirects => 0` used to leave redirects on and `raw => 1` to leave raw off.
 8. `Limiter::exceeded()` throws `InvalidArgumentException` when `$max` or `$window` is below 1. A zero window
    used to block the address until APCu was cleared.
 9. If code calls `required()` or `satisfiedBy()` on `extensions\oidc_login\google\Policy` or
@@ -150,8 +151,9 @@ send time.
 - An HTTP client `HEAD` redirected with `303` stays a `HEAD`.
 - Encoded mail subjects and display names are folded at 76 characters; an encoded display name puts the
   address on its own folded line.
-- The plain-text alternative of an HTML mail no longer carries bidirectional embeddings, overrides or
-  isolates (U+202A-U+202E, U+2066-U+2069); LRM and RLM stay, and the HTML part is unchanged.
+- The plain-text alternative generated from an HTML body no longer carries bidirectional embeddings,
+  overrides or isolates (U+202A-U+202E, U+2066-U+2069); LRM and RLM stay, the HTML part is unchanged, and a
+  text alternative set with `->text()` is sent as given.
 - New and optional: `project.error_assets` gives `error.html` the version of the stylesheets it links, and an
   `IsOther` block is true for every status that is neither 403, 404 nor 5xx. A project's own
   `templates/error.html` keeps working without either; to use the versions, set the key in

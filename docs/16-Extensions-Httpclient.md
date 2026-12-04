@@ -116,8 +116,9 @@ path among them, so upload files with `raw`. Cyclic form arrays are refused with
 `cookies` must be a string path or `null` for no jar. `follow_redirects` and `raw` take `true`, `false` or
 `null` for their default; anything else throws `HTTP client follow_redirects rejected` or `HTTP client raw
 rejected`. `timeout` and `connect_timeout`
-are whole seconds, an integer or a decimal string; any other value, `0.5` included, throws `HTTP client
-timeout rejected` or `HTTP client connect_timeout rejected`, and `0` or less means the configured value.
+are whole seconds, an integer or a decimal string, or `null` for the configured value; any other value,
+`0.5` included, throws `HTTP client timeout rejected` or `HTTP client connect_timeout rejected`, and `0`
+or less means the configured value.
 These are refused before anything is sent.
 
 The returned `Response` object exposes:

@@ -2,7 +2,7 @@
 
 ## What Simpra Is
 
-Simpra is a small PHP 8.4+ framework for small websites, internal tools, and simple SaaS projects. It uses manual bootstrap, static facades, convention routing, and optional extensions instead of reflection, autowiring, service providers, or attribute-based routing. Minimum abstraction is a design goal - every layer between a request and its response is visible, intentional, and small enough to read in a sitting.
+Simpra is a small PHP 8.4+ framework for small websites, internal tools, and simple SaaS projects. It uses manual bootstrap, static facades, convention routing, and optional extensions instead of reflection-based wiring, autowiring, service providers, or attribute-based routing. Minimum abstraction is a design goal - every layer between a request and its response is visible, intentional, and small enough to read in a sitting.
 
 ```
 # local development only - not for production
@@ -32,7 +32,7 @@ Make sure you have the following before starting:
    files are never committed.
 4. Create `config/framework.local.php` with your local project URL and debug setting - see [Add Local Config](#add-local-config) below for the exact content.
 5. Run the built-in PHP server pointed at `public/`. You should see the framework welcome page at `http://127.0.0.1:8000`. If the port is busy, change `8000` to any free port. The first request compiles framework bundles and may take a moment longer than subsequent requests.
-6. Choose which extensions your project needs. Open the relevant `config/*.php` file and set `'enabled' => true` to activate it.
+6. Choose which extensions your project needs. Open the relevant `config/*.php` file and set `'enabled' => true` to activate it. The first request compiled those files into the bundle cache, so delete it to apply the change (see [Bundle Directory](02-Configuration.md#bundle-directory)); `config/framework.local.php` is always read live.
 7. If you enabled DB-backed features, configure the database and apply the extension schema. Schema files are at `tools/schema/{name}.sql`.
 8. Build your app in `modules/`, `templates/`, and `app/`.
 
@@ -50,6 +50,7 @@ git init
 echo "config/framework.local.php" >> .gitignore
 echo "framework.local.php" >> .gitignore
 echo "cache/*.php" >> .gitignore
+echo "cache/once-*" >> .gitignore
 echo "logs/*" >> .gitignore
 
 # 3. create config/framework.local.php - see "Add Local Config" below for content
@@ -60,7 +61,7 @@ php -S 127.0.0.1:8000 -t public
 
 ## Choose Extensions First
 
-Extensions are optional. Start with the smallest set your app needs, then enable more when the behavior is actually used. To activate an extension, open its config file and set `'enabled' => true`.
+Extensions are optional. Start with the smallest set your app needs, then enable more when the behavior is actually used. To activate an extension, open its config file and set `'enabled' => true`, then delete the bundle cache if the application has already served a request.
 
 ```
 # always-active config (not extensions)
@@ -79,6 +80,7 @@ config/events.php       in-process event dispatcher
 config/flash.php        one-shot session messages across redirects
 config/http-client.php  outbound HTTP with retries and TLS
 config/mail.php         SMTP mailer - from address and transport
+config/oidc-login.php   Microsoft and Google sign-in (OpenID Connect)
 config/ratelimit.php    per-IP request throttling
 config/profiler.php     request timing (development only)
 config/security.php     HTTP security headers                    [on]

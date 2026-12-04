@@ -422,7 +422,7 @@ so a mistake here stops the deployment rather than running the file.
 | `Db::lastInsertId()` | `string` | Last auto-increment ID as a string. |
 | `Db::transaction($callback)` | `mixed` | Run callback in a transaction. Rolls back and re-throws on error. |
 | `Db::lock($name, $timeout, $callback)` | `mixed` | Acquire a named advisory lock, run callback, release lock. |
-| `Db::ping()` | `void` | Test that the database connection is alive. |
+| `Db::ping()` | `void` | Open the connection if none is open yet. Sends nothing over an open one, so it does not detect a connection the server has since closed. |
 
 ## Configuration
 

@@ -14,14 +14,14 @@ return [
 ];
 ```
 
-When enabled, the Boot hook's `after()` method appends the timing report as an HTML comment at the end of every `text/html` response. Non-HTML responses are not modified.
+When enabled, the Boot hook's `after()` method appends the timing report as an HTML comment at the end of every `text/html` response in which at least one mark was recorded. Non-HTML responses are not modified.
 
 ## Public API
 
 | Call | Returns | Description |
 | --- | --- | --- |
 | `Profiler::mark($label)` | `void` | Records a named timestamp at the current moment. Labels are free-form strings - use them to describe what just completed. Throws `RuntimeException('PROFILER_DISABLED')` when the profiler is disabled. |
-| `Profiler::report()` | `string` | Returns the timing report as an HTML comment string. Called automatically by the Boot hook - you rarely need this directly. Throws `RuntimeException('PROFILER_DISABLED')` when the profiler is disabled. |
+| `Profiler::report()` | `string` | Returns the timing report as an HTML comment string, or `''` when no mark was recorded. Called automatically by the Boot hook - you rarely need this directly. Throws `RuntimeException('PROFILER_DISABLED')` when the profiler is disabled. |
 
 Labels are HTML-encoded so their text cannot terminate the report's comment or emit markup.
 

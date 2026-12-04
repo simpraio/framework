@@ -165,7 +165,7 @@ Among the bundled extensions two set a priority: `ratelimit` (`-100`), so it cou
 | `http-client` | Bootable | cURL-based HTTP client with retry logic, TLS verification, egress checks, and response size limits. Used mainly as a utility class (`HttpClient::get()`, `HttpClient::post()`); its `Bootable` boot only emits a startup warning when TLS verification is disabled. |
 | `mail` | - | Email sending via SMTP or PHP `mail()`. No hooks - use the `Mail` static facade to compose and send messages from controllers. |
 | `oidc-login` | Contributor | Microsoft and Google sign-in through one explicit API, with optional tenant/group/domain restrictions. No database or dependency on local `auth`; application controllers own the callbacks and any local-account registration. See [OIDC Login](18-Extensions-OIDC-Login.md). |
-| `profiler` | Hook | Appends a request-timing report as an HTML comment to every HTML response. Disabled by default - enable only in development. |
+| `profiler` | Hook | Appends a request-timing report as an HTML comment to HTML responses when at least one mark was recorded. Disabled by default - enable only in development. |
 | `ratelimit` | Hook | IP-based rate limiting. Returns `429 Too Many Requests` when the configured request count per window is exceeded. |
 | `registry` | Hook | Initializes route language before controllers read dynamic key-value settings. Use the `Registry` or `Settings` facade. Schema: `tools/schema/registry.sql`. |
 | `security` | Hook | Adds HTTP security headers (CSP, X-Frame-Options, Permissions-Policy, etc.) to every response via `after()`. Configurable per header in `config/security.php`. |

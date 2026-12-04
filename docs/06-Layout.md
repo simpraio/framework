@@ -2,7 +2,7 @@
 
 ## How It Works
 
-After a controller's `compose()` returns a `Template`, the framework calls `modules\Layout::compose()` and passes the page template as its argument. The layout controller wraps it in a shared HTML shell and returns the final `Response`.
+After a controller's `compose()` returns a `Template`, the framework calls `modules\Layout::compose()` and passes the page template as its argument. The layout controller wraps it in a shared HTML shell and returns a `Template`, which the framework passes to the extension contributors and sends with `Response::html()`; a `Response` returned instead is sent as it is.
 
 ```
 request -> router -> controller -> Template
@@ -127,7 +127,7 @@ public function contribute(Route $route): array
 }
 ```
 
-The returned array may have three keys - `tokens`, `rawTokens`, and `blocks` - all optional. Contributors run in registration order. See [Extensions](10-Extensions.md) for how to implement the `Contributor` interface.
+The returned array may have three keys - `tokens`, `rawTokens`, and `blocks` - all optional. Contributors run in [priority order](10-Extensions.md#order). See [Extensions](10-Extensions.md) for how to implement the `Contributor` interface.
 
 ## Making Layout Optional
 

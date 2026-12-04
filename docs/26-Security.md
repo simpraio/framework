@@ -86,7 +86,7 @@ The error handler behaviour differs between debug and production mode, controlle
 500 -> exception class, message, file, line number, full stack trace
 
 // debug: false - production
-500 -> "Something went wrong. Please try again later." - no details
+500 -> "Internal Error", a generic message and a reference to look up in the log - no details
 ```
 
 In production, 4xx errors show their standard status message and 5xx details are suppressed. Debug

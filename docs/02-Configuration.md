@@ -58,8 +58,11 @@ Defined in `config/app.php` under the `project` key:
 so it cannot compute the version itself. Each entry becomes a token holding that file's version (its
 modification time, or `1` when the file is missing): with `['CSS_VERSION' => '/assets/css/app.css']`,
 write `href="/assets/css/app.css?v={CSS_VERSION}"`. Without the entry, a page served right after a
-deploy can pair the new markup with a stylesheet the browser cached from the previous release. A
-token must be an upper-case name the page does not set itself (`TITLE`, `STATUS`, ...), and a path
+deploy can pair the new markup with a stylesheet the browser cached from the previous release.
+Versions share the layout's 60-second APCu cache, so an in-place deploy can still use an old version
+until it expires. For immediate invalidation, clear the serving SAPI's cache as described in
+[Deployment](27-Deployment.md#updating-code-or-configuration); deleting bundle files alone does not clear it.
+A token must be an upper-case name the page does not set itself (`TITLE`, `STATUS`, ...), and a path
 must start with `/`, stay inside `public/` (no `..` segment) and hold only ASCII letters, digits,
 `.`, `_`, `-` and `/`, so `app@2x.css` or a non-ASCII name is refused; anything else stops the boot
 naming the key.

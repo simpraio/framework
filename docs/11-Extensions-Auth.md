@@ -182,7 +182,7 @@ reject the session.
 This helper only builds the payload. The caller must authenticate the identity, check that the
 local account is active, and authorize any impersonation before writing the session.
 
-The Boot class contributes two tokens and two blocks to the layout on every request:
+The Boot class contributes two tokens and two blocks to the layout on every request. It also answers every block `auth_access` configures for the route, as `Access::pathBlocks()` does; a configured block named `IsAuthenticated` or `IsGuest` cannot override these two:
 
 ```
 {USER_ID}     // current user ID (absent for guests)
