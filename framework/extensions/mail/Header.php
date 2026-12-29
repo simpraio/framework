@@ -57,6 +57,7 @@ final class Header
             return $base . ';' . self::EOL . ' ' . $attribute . '="' . $filename . '"';
         }
 
+        // No ASCII fallback beside the encoded name: some parsers, Python's among them, would take it instead.
         $segments = self::parameterSegments($encodedFilename);
 
         if (count($segments) === 1) {
@@ -103,7 +104,7 @@ final class Header
 
         $words = [];
 
-            // Valid UTF-8 guarantees at least one whole character fits the chunk.
+        // Valid UTF-8 guarantees at least one whole character fits the chunk.
         while ($normalized !== '') {
             $chunk = mb_strcut(
                 string: $normalized,

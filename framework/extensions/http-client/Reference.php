@@ -10,7 +10,9 @@ final class Reference
     /** The absolute URL a reference names, or null when the base cannot anchor it. */
     public static function resolve(string $base, string $reference): ?string
     {
-        $parts = parse_url($reference);
+        // parse_url() is asked only where a scheme or an authority may begin: it returns false for
+        // valid paths such as /a:1/b or /events/10:30, which split() below resolves on its own.
+        $parts = preg_match('~^(?:[A-Za-z][A-Za-z0-9+.-]*:|//)~', $reference) === 1 ? parse_url($reference) : [];
         if ($parts === false) {
             return null;
         }
@@ -35,8 +37,7 @@ final class Reference
         }
 
         $authority = self::authority($source);
-        $basePathValue = $source['path'] ?? null;
-        $basePath = is_string($basePathValue) ? $basePathValue : '';
+        $basePath = (string)($source['path'] ?? '');
 
         if ($path !== '') {
             $resolved = DotSegments::remove(

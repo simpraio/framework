@@ -44,7 +44,8 @@ Pass environment variables with `SetEnv` in the virtual host, or preferably in t
 
 ## Nginx + PHP-FPM
 
-Serve static files directly and forward everything else to `index.php`:
+Serve static files directly and forward everything else to `index.php`. Only `index.php` is run:
+any other `.php` file under `public/` answers 404 rather than executing.
 
 ```
 server {
@@ -56,10 +57,14 @@ server {
         try_files $uri /index.php$is_args$args;
     }
 
-    location ~ \.php$ {
+    location = /index.php {
         include fastcgi_params;
         fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
         fastcgi_pass unix:/run/php/php-fpm.sock;
+    }
+
+    location ~ \.php$ {
+        return 404;
     }
 }
 ```
@@ -144,10 +149,9 @@ The framework compiles `config/*.php`, the extension map, and the core class lis
 rm -f cache/*.php
 ```
 
-`tools/clear-cache.php` deletes the framework's derived cache keys (templates, asset versions,
-route aliases, SEO, translation, registry) only from the APCu of the process running it. APCu is
-not shared between the CLI and the web server, so run from the shell it cannot reach the entries
-your site is serving: reload PHP-FPM or Apache to clear those. It does not remove compiled bundle
-files either, and therefore does not replace this deployment step.
+The framework's derived APCu keys - templates, asset versions, route aliases, SEO, translation,
+registry - live in the web server's APCu, which no command-line script can reach: each CLI process
+has its own. Reload PHP-FPM or Apache to clear them. Doing so does not remove the compiled bundle
+files, and therefore does not replace this deployment step.
 
 If you deploy new code over a populated bundle directory without clearing it, the previously compiled config keeps being served - silently, with no error. A renamed config section, a newly disabled extension, or a new security setting is ignored, and the affected config DTOs fall back to their code defaults. Those match the framework's shipped config files, not your project's, so a stale bundle can **silently undo a project setting**, such as an extension you switched on or a default you tightened. Make clearing the bundle directory a mandatory step in your deploy pipeline: run it after the new code is in place and before the first request is served.

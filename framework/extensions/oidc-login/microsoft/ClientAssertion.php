@@ -77,7 +77,6 @@ final class ClientAssertion
 
         return Silently::call(static function () use ($input, $credential): ?string {
             $signature = '';
-            // @mago-expect analysis:non-existent-constant,analysis:too-many-arguments -- PHP 8.5+ only; the analyzer targets 8.4.
             if (!openssl_sign($input, $signature, $credential->key, OPENSSL_ALGO_SHA256, OPENSSL_PKCS1_PSS_PADDING)) {
                 return null;
             }

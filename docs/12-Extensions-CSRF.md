@@ -14,7 +14,8 @@ return [
 ];
 ```
 
-The token is validated on `POST`, `PUT`, `PATCH`, and `DELETE` requests that reach the CSRF hook.
+The token is validated on every request that reaches the CSRF hook with a method other than `GET`, `HEAD`
+and `OPTIONS`: `POST`, `PUT`, `PATCH`, `DELETE`, and any other, such as WebDAV's `PROPFIND`.
 A missing route returns `404` before hooks run; an earlier hook can return a response first, such as
 an auth redirect or rate-limit `429`. An unsafe request reaching CSRF without a valid token receives
 a `419` response.
@@ -25,7 +26,7 @@ a `419` response.
 | --- | --- | --- |
 | `Guard::token()` | `string` | Returns the current session CSRF token, generating and storing one if it does not exist yet. |
 | `Guard::valid($request)` | `bool` | Checks the token submitted via the `_csrf` POST field or the `X-CSRF-Token` header against the session token using constant-time comparison. |
-| `Guard::requiresCheck($request)` | `bool` | Returns `true` for mutating methods (POST, PUT, PATCH, DELETE). |
+| `Guard::requiresCheck($request)` | `bool` | Returns `true` for every method but GET, HEAD and OPTIONS, an unknown one such as PROPFIND included. |
 
 Three constants expose the key names used by the guard:
 

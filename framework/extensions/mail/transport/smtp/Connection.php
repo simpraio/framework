@@ -113,7 +113,7 @@ final class Connection
         ));
 
         if ($upgraded !== true) {
-            $reason ??= stream_get_meta_data($socket)['timed_out'] ? 'TLS handshake timed out' : 'TLS handshake did not complete';
+            $reason ??= (stream_get_meta_data($socket)['timed_out'] ?? false) ? 'TLS handshake timed out' : 'TLS handshake did not complete';
             throw new RuntimeException('SMTP_TLS_FAILED: ' . (self::singleLine($reason) ?? 'TLS handshake failed'));
         }
 

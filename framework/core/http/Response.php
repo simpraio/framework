@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace core\http;
 
+use core\Log;
+use core\tools\Silently;
 use InvalidArgumentException;
+use Throwable;
 
 final class Response
 {
@@ -32,7 +35,8 @@ final class Response
         private(set) int $status = 200,
         string $contentType = 'text/html; charset=UTF-8',
     ) {
-        $this->headers['Content-Type'] = $contentType;
+        self::checkStatus($status);
+        $this->headers['Content-Type'] = self::sanitizeHeaderValue($contentType);
     }
 
     public static function text(string $body, int $status = 200): self
@@ -99,6 +103,7 @@ final class Response
 
     public function status(int $status): self
     {
+        self::checkStatus($status);
         $this->status = $status;
         return $this;
     }
@@ -116,6 +121,14 @@ final class Response
         }
 
         return $name;
+    }
+
+    /** PHP sends 0 as 200, drops the body of a four-digit status and sends nothing for one below 100. */
+    private static function checkStatus(int $status): void
+    {
+        if ($status < 100 || $status > 599) {
+            throw new InvalidArgumentException("Response status must be 100-599, got {$status}");
+        }
     }
 
     private static function sanitizeHeaderValue(string $value): string
@@ -140,6 +153,7 @@ final class Response
     /** @param array<string, mixed> $options */
     public function cookie(string $name, string $value, array $options = []): self
     {
+        CookieRules::check($name, $options);
         $this->cookies[] = ['name' => $name, 'value' => $value, 'options' => $options];
         return $this;
     }
@@ -153,18 +167,31 @@ final class Response
             $options['secure'] = true;
         }
 
+        CookieRules::check($name, $options);
         $this->cookies[] = ['name' => $name, 'value' => '', 'options' => $options];
         return $this;
     }
 
     public function send(): void
     {
-        if (headers_sent()) {
+        $file = '';
+        $line = 0;
+        if (headers_sent($file, $line)) {
+            // The body can still go out; the status, the headers (CSP, no-store) and the cookies cannot.
+            try {
+                Log::warning('Response: headers already sent, so the status, headers and cookies were dropped', [
+                    'output_started' => "{$file}:{$line}",
+                ]);
+            } catch (Throwable) {
+                error_log('Response: headers already sent, so the status, headers and cookies were dropped');
+            }
             echo $this->body;
             return;
         }
 
-        http_response_code($this->status);
+        // PHP 8.5 warns here once the application sent a status line through header(). Which of the two
+        // the client sees depends on the web server, so a controller sets its status on the Response.
+        Silently::call(fn(): int|bool => http_response_code($this->status));
 
         foreach ($this->headers as $name => $value) {
             // Replacing a Set-Cookie would drop every cookie sent before it, the session's among them.

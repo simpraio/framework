@@ -21,7 +21,6 @@ final class Limits
             throw new InvalidArgumentException('MESSAGE_TOO_LARGE');
         }
 
-        AttachmentRules::assertAll($message->attachments);
         if (self::encodedBytes($message) > $config->maxMessageBytes) {
             throw new InvalidArgumentException('MESSAGE_TOO_LARGE');
         }

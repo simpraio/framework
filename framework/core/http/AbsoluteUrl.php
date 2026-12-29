@@ -42,6 +42,16 @@ final readonly class AbsoluteUrl
             return null;
         }
 
+        // parse_url() reads "h:8o" as port 8, "h:+80" as 80 and "h:80:80" as host "h:80", which cURL
+        // refuses: the authority must be exactly a host and an optional decimal port.
+        $afterScheme = strstr(haystack: $url, needle: '://');
+        $authority = $afterScheme === false
+            ? ''
+            : substr(string: $afterScheme, offset: 3, length: strcspn(string: $afterScheme, characters: '/?#', offset: 3));
+        if (preg_match('~^(?:\[[0-9A-Fa-f:.]+\]|[^\[\]:]+)(?::[0-9]+)?$~D', $authority) !== 1) {
+            return null;
+        }
+
         // parse_url() already fails on a port past 65535, but accepts 0.
         $port = $parts['port'] ?? null;
         if ($port === 0) {

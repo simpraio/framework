@@ -79,7 +79,7 @@ array submitted under a key (`tags[]=a`) reads as the default, never as an array
 | `query($key, $default = null)` | `?string` | A query-string value. |
 | `post($key, $default = null)` | `?string` | A form-body value. |
 | `input($key, $default = null)` | `?string` | The form-body value, or the query-string value when the body has none. |
-| `all()` | `array` | Form-body and query-string values together; the body wins on a shared key. |
+| `all()` | `array` | Form-body and query-string values together; the body wins on a shared key. Where the body holds an array under a key, `all()` gives that array while `input()` falls back to the query-string value. |
 | `header($name, $default = null)` | `?string` | A request header by name, in any case; an empty header reads as `$default`. Covers `Content-Type` and `Content-Length`, which PHP stores outside the `HTTP_*` keys. |
 | `cookie($name, $default = null)` | `?string` | A cookie value. |
 | `file($key)` | `?array` | The `$_FILES` entry for `$key`, or `null`. It is not validated; check `error`, `size` and the type yourself. |
@@ -89,6 +89,8 @@ array submitted under a key (`tags[]=a`) reads as the default, never as an array
 | `rawBody()` | `string` | The request body as received. |
 | `isSecure()` | `bool` | Whether `HTTPS` is set and not `off`, or the server port is 443. `X-Forwarded-Proto` is not read, so behind a TLS-terminating proxy this is `false` unless the server sets `HTTPS`. |
 | `isAjax()` | `bool` | Whether `X-Requested-With` is `XMLHttpRequest`. The header is client-supplied: use it to choose a response format, never for access control. |
+
+PHP turns `.` and spaces in incoming query, form and cookie names into `_`, and a `[` that does not open an array key too, before the framework reads them: a cookie sent as `app.sid` is `cookie('app_sid')`, and `cookie('app.sid')` finds nothing.
 
 **The `Request` facade** - code outside a controller reaches the same request statically through
 `core\Request`, which the kernel initialises for every request:
@@ -113,8 +115,8 @@ the body only when `isJson()` is true, and returns `[]` otherwise.
 
 ```
 // conditional template loading
-if ($this->view->exists('blog/sidebar')) {
-    $sidebar = $this->view->load('blog/sidebar')->render();
+if ($this->view->exists('blog/_sidebar')) {
+    $sidebar = $this->view->load('blog/_sidebar')->render();
 }
 ```
 
@@ -122,10 +124,10 @@ if ($this->view->exists('blog/sidebar')) {
 
 The `$template` passed to `compose()` is already loaded from `templates/{module}/{controller}.html`. If no template file exists for the route, an empty `Template` is passed instead - in that case the controller must return a `Response`, otherwise the framework returns `404`.
 
-To load a different template - a partial, a shared component, or a template from another module - use `$this->view->load()`:
+To load a different template - a partial, a shared component, or a template from another module - use `$this->view->load()`. Start a partial's name with `_`: any other template is also served as a page at its own URL (see [Partials](05-Templates.md#partials)).
 
 ```
-$partial = $this->view->load('shared/card')
+$partial = $this->view->load('shared/_card')
     ->tokens(['TITLE' => '...'])
     ->render();
 
@@ -181,7 +183,8 @@ Chainable mutator methods - all return `$this`:
 // remove a header, whatever case names it; an absent one is no error
 ->removeHeader(string $name): self
 
-// set a cookie
+// set a cookie; invalid name/options or an expiry past year 9999 throws InvalidArgumentException
+// before queuing it; option names are case-insensitive; partitioned needs PHP 8.5+ and secure
 ->cookie(string $name, string $value, array $options = []): self
 
 // expire a cookie immediately; a __Host- or __Secure- name is sent with Secure, as browsers require
@@ -215,7 +218,7 @@ return Response::redirect('/login')
     ->clearCookie('session');
 ```
 
-Header names are normalized to `Title-Case` automatically - `'x-request-id'` and `'X-Request-Id'` refer to the same header. A name must be an RFC 9110 token - letters, digits and ``!#$%&'*+-.^_`|~`` - and a value must not contain CR, LF or NUL; anything else throws `InvalidArgumentException`. The HTTP client drops request headers that break the same rule, `core\http\HeaderField`.
+Header names are normalized to `Title-Case` automatically - `'x-request-id'` and `'X-Request-Id'` refer to the same header. A name must be an RFC 9110 token - letters, digits and ``!#$%&'*+-.^_`|~`` - and a value must not contain CR, LF or NUL; anything else throws `InvalidArgumentException`. The HTTP client refuses request headers that break the same rule, `core\http\HeaderField`, with `HttpClientException`.
 
 ## Redirects
 

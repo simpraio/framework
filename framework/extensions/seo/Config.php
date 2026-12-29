@@ -27,7 +27,7 @@ final readonly class Config
 
         return new self(
             enabled: Cast::bool($raw['enabled'] ?? null, 'extensions.seo.enabled', false),
-            cacheTtl: max(0, Cast::int($raw['cache_ttl'] ?? null, 'extensions.seo.cache_ttl', 3600)),
+            cacheTtl: Cast::atLeast($raw['cache_ttl'] ?? null, 'extensions.seo.cache_ttl', minimum: 0, default: 3600),
             title: Cast::string($defaults['title'] ?? null, 'extensions.seo.defaults.title'),
             description: Cast::string($defaults['description'] ?? null, 'extensions.seo.defaults.description'),
         );

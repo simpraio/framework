@@ -166,6 +166,7 @@ Apply these alongside Core Rules and Change Discipline.
 - Add comments only when they preserve important context that the code cannot express clearly by itself.
 - Good comments explain security constraints, invariants, edge cases, deployment assumptions, data-format rules, or intentional trade-offs.
 - Avoid comments that restate what the next line of code already says.
+- Comments describe the current state. History belongs in commit messages, `CHANGELOG.md` and `UPGRADING.md`.
 - Remove stale comments when behavior changes.
 - Do not add comments only to make code look documented or to silence tooling.
 
@@ -617,7 +618,7 @@ reported as drift — and the project's runner globs `tests/app/`, so it would n
 
 The top level is where this drifted before, so it is worth stating what each rule cost: `battery.php`
 lived there and had to be named explicitly in the runner, and `clear_cache.php` sat among the tests while
-asserting nothing (it is now `tools/clear-cache.php`).
+asserting nothing.
 
 The two probes stay in the framework, but for **different reasons, and only one of them is a limitation**.
 `http_smoke.php` asserts `200` on `/` and that the body contains the framework demo app's own text, so it

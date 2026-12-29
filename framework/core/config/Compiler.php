@@ -85,7 +85,7 @@ final readonly class Compiler
                 $base[$key] = array_replace($current, $value);
                 continue;
             }
-            // Either side holding a numbered entry would lose it in the merge, so both are checked.
+            // Refuse numbered entries in either layer before section readers can silently drop them.
             $numbered = static fn(int|string $name): bool => !is_string($name);
             if (array_any(array_keys($current), $numbered) || array_any(array_keys($value), $numbered)) {
                 throw new RuntimeException(sprintf(

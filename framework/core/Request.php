@@ -50,7 +50,7 @@ final class Request
         return self::$request->input($key, $default);
     }
 
-    /** @return array<string, mixed> */
+    /** @return array<array-key, mixed> */
     public static function all(): array
     {
         return self::$request->all();
@@ -82,7 +82,7 @@ final class Request
         return self::$request->isJson();
     }
 
-    /** @return array<string, mixed> */
+    /** @return array<array-key, mixed> */
     public static function json(): array
     {
         return self::$request->json();

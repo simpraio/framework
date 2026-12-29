@@ -64,8 +64,8 @@ final class Composer
     }
 
     /**
-     * A client renders the last alternative it supports (RFC 2046 5.1.4), so an empty part is
-     * never offered: it would be chosen, and the message would display blank.
+     * A client renders the last alternative it supports (RFC 2046 5.1.4), so an empty alternative
+     * is omitted: it could be chosen over a non-empty part and display blank.
      *
      * @return array{0: array<string, string>, 1: string} the entity's content headers and its body
      */
@@ -188,19 +188,21 @@ final class Composer
     private static function customHeaders(array $headers): array
     {
         $normalized = [];
+        /** @var array<string, string> $names lower-case name => last spelling */
+        $names = [];
 
         foreach ($headers as $name => $value) {
-            // Validate before trimming so edge-positioned controls cannot disappear.
             $name = trim((string)$name, characters: " \t");
+            $lowerName = strtolower($name);
 
             if (
                 $name === ''
                 || $value === ''
-            // Caller-supplied headers cannot contain folding or injected line breaks.
+                // Caller-supplied headers cannot contain folding or injected line breaks.
                 || preg_match('/[\r\n]/', $name . $value) === 1
                 || !HeaderRules::nameIsValid($name)
                 || !HeaderRules::isRenderable($name, $value)
-                || in_array(strtolower($name), self::RESERVED_HEADERS, strict: true)
+                || in_array($lowerName, self::RESERVED_HEADERS, strict: true)
             ) {
                 continue;
             }
@@ -211,6 +213,11 @@ final class Composer
                 continue;
             }
 
+            // Reply-To and reply-to are one header, which RFC 5322 allows once: the last one set wins.
+            if (array_key_exists($lowerName, $names)) {
+                unset($normalized[$names[$lowerName]]);
+            }
+            $names[$lowerName] = $name;
             $normalized[$name] = $value;
         }
 

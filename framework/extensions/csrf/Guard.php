@@ -13,7 +13,7 @@ final class Guard
     public const string FIELD = '_csrf';
     public const string HEADER = 'X-CSRF-Token';
 
-    private const array UNSAFE_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
+    private const array SAFE_METHODS = ['GET', 'HEAD', 'OPTIONS'];
 
     public static function token(): string
     {
@@ -32,7 +32,9 @@ final class Guard
     {
         Config::enabled();
 
-        return in_array($request->method(), self::UNSAFE_METHODS, strict: true);
+        // The method as sent: method() reads an unknown one (PROPFIND, FOO) as GET, and a controller
+        // acting on its body would then take it without a token.
+        return !in_array($request->rawMethod(), self::SAFE_METHODS, strict: true);
     }
 
     public static function valid(Request $request): bool
@@ -52,6 +54,10 @@ final class Guard
 
     private static function sessionToken(): string
     {
+        // No session to hold a token: reading one would start a session, and a cookie, only to find none.
+        if (!Session::isStarted() && !Session::hasCookie()) {
+            return '';
+        }
         /** @var mixed $token */
         $token = Session::get(self::SESSION_KEY);
         return is_string($token) ? $token : '';

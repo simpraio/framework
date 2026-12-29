@@ -17,8 +17,8 @@ return [
             'tls_insecure_acknowledged' => '',     // with verify_tls=false, must be Config::TLS_INSECURE_ACK ('I_ACCEPT_INSECURE_TLS')
             'max_response_bytes' => 10_485_760,  // 10 MB response cap
             'cookie_jar_dir'    => null,          // directory for per-session cookie storage
-            'allowed_protocols' => ['http', 'https'],
-            'proxy'             => null,          // operator-configured outbound proxy
+            'allowed_protocols' => ['http', 'https'], // other schemes are dropped; a list naming neither is refused
+            'proxy'             => null,          // operator-configured outbound proxy; '' means none
             'egress' => [
                 'enabled' => true,
                 'allowlist' => ['api.example.com'],
@@ -28,6 +28,12 @@ return [
     ],
 ];
 ```
+
+`timeout`, `connect_timeout` and `max_response_bytes` must be at least 1, and `retries` and
+`retry_delay` at least 0. `proxy` and `cookie_jar_dir` use the shared string cast: integers and floats
+become strings, `null` or an empty string means unset, and booleans, arrays and objects are refused.
+Each refusal throws `RuntimeException` naming the key when the configuration is read, where a
+lower value used to be raised to the minimum without a word.
 
 ### Proxy and egress (SSRF) options
 
@@ -81,7 +87,7 @@ An answer describes the moment it was given: a host can resolve differently late
 | --- | --- | --- |
 | `HttpClient::get($url, $options)` | `Response` | Defaults to GET. Throws `HttpClientException` on a non-retriable cURL error, after all retries are exhausted, or once `timeout` is spent. |
 | `HttpClient::post($url, $options)` | `Response` | Defaults to POST. A POST transfer itself is never retried automatically. |
-| `HttpClient::request($url, $options)` | `Response` | Generic request. Pass `'method'` in `$options` to set the HTTP method. Supported option keys: `method`, `headers`, `data`, `raw`, `cookies`, `timeout`, `connect_timeout`, and `follow_redirects` (default `true`; set `false` to return the original redirect response). |
+| `HttpClient::request($url, $options)` | `Response` | Generic request. Pass `'method'` in `$options` to set the HTTP method. Supported option keys: `method`, `headers`, `data`, `raw`, `cookies`, `timeout`, `connect_timeout`, and `follow_redirects` (default `true`; set `false` to return the original redirect response). Any other key, a misspelled `header` included, throws `HttpClientException` naming it, with `sent` false: nothing goes out. |
 
 The shorthand methods set defaults, not forced verbs: an explicit `method` option overrides them.
 Prefer `request()` when choosing the method yourself. Retries use the actual hop's method and body;
@@ -138,8 +144,14 @@ whose `$json` is never read costs only its body.
 ### Request headers
 
 `headers` maps a header name to a scalar value. Apart from the reserved names below, which throw
-whatever their value, an entry whose name is not an RFC 9110 token, whose value holds a CR, LF or NUL,
-or whose value is not a scalar is dropped without an error.
+whatever their value, an entry whose name is not an RFC 9110 token throws
+`HttpClientException('HTTP client header name rejected')`, and one whose value holds a CR, LF or NUL,
+or is not a scalar, or is empty or only whitespace, throws `HttpClientException("HTTP client header '<name>' value rejected")`, before
+anything is sent and without echoing the value. `null` means no custom headers. A
+`headers` option that is not an array, such as a header line given as a string, or one with a
+numbered entry, such as cURL's list of `'Name: value'` lines, throws `HttpClientException` before
+anything is sent: either would otherwise go out without the header it was meant to carry. A name PHP
+turns into an integer key, such as `123`, counts as numbered.
 
 cURL frames the request, so a caller cannot name the headers that do. `Host`, `Content-Length`,
 `Transfer-Encoding`, `Connection`, `TE`, `Upgrade`, `Expect` and every `Proxy-*` header, in any
@@ -220,14 +232,18 @@ write to.
 port the URL named, never its path, query, fragment or credentials - or `[unparseable-url]` for
 a URL that cannot be parsed. That holds for every failure, one at a redirect target the server
 chose included. `HttpClientException::$curlError` is the cURL error code, or `0` when the
-request was refused before or without a transport error.
+request was refused before or without a transport error. Two refusals carry the code cURL itself
+would give: a scheme `allowed_protocols` leaves out fails with `HTTP client protocol "<scheme>" is not
+allowed` and `1` (`CURLE_UNSUPPORTED_PROTOCOL`), and a hop with no time left with `HTTP client timeout
+exceeded` and `28`. Both are raised before that hop is sent; at a redirect target, the first request
+has already gone out.
 
 A host the egress guard refuses - off the allowlist, resolving to no address, or to an address that is
 not globally routable - fails with `HTTP client egress blocked` (`HTTP client redirect egress blocked`
 for a redirect target) and `0`, and is not retried.
 
 `HttpClientException::$sent` is `false` only when nothing of the request was written: it was refused
-before the first transfer (URL, method, request option, egress, cookie file, no time left), or cURL could not resolve
+before the first transfer (URL, method, protocol, request option, egress, cookie file, no time left), or cURL could not resolve
 the host or the proxy, found the host refusing or unreachable, or failed the TLS handshake or the server, client or CA certificate check. Otherwise it is `true`, a timeout
 while connecting included: the request may have reached the server, and after a redirect was followed
 it did. **Send a `POST`, or any request that is not safe to repeat,

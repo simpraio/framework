@@ -44,7 +44,7 @@ final readonly class Config implements JsonSerializable
         $host = Cast::trimmedString($smtp['host'] ?? null, 'extensions.mail.smtp.host');
 
         if ($host === '') {
-            throw new RuntimeException('SMTP_HOST_MISSING');
+            throw new RuntimeException("Config: 'extensions.mail.smtp.host' must be set for the smtp transport.");
         }
 
         $ehloHost = Cast::trimmedString($smtp['ehlo_host'] ?? null, 'extensions.mail.smtp.ehlo_host');
@@ -57,7 +57,7 @@ final readonly class Config implements JsonSerializable
 
         return new self(
             host: $host,
-            port: max(1, Cast::int($smtp['port'] ?? null, 'extensions.mail.smtp.port', 587)),
+            port: self::port($smtp['port'] ?? null),
             encryption: self::encryption($smtp['encryption'] ?? null),
             auth: Cast::bool($smtp['auth'] ?? null, 'extensions.mail.smtp.auth', true),
             username: Cast::trimmedString($smtp['username'] ?? null, 'extensions.mail.smtp.username'),
@@ -70,13 +70,24 @@ final readonly class Config implements JsonSerializable
     /** Reply counts the timeout in nanoseconds; an unbounded one would overflow the integer deadline. */
     private static function timeout(mixed $value): int
     {
-        $timeout = Cast::int($value, 'extensions.mail.smtp.timeout', 30);
+        $timeout = Cast::atLeast($value, 'extensions.mail.smtp.timeout', minimum: 1, default: 30);
 
         if ($timeout > 3600) {
             throw new RuntimeException("Config: 'extensions.mail.smtp.timeout' must be at most 3600 seconds.");
         }
 
-        return max(1, $timeout);
+        return $timeout;
+    }
+
+    private static function port(mixed $value): int
+    {
+        $port = Cast::atLeast($value, 'extensions.mail.smtp.port', minimum: 1, default: 587);
+
+        if ($port > 65_535) {
+            throw new RuntimeException("Config: 'extensions.mail.smtp.port' must be at most 65535, got {$port}");
+        }
+
+        return $port;
     }
 
     /** A misspelt value is refused: falling back to a mode would discard what the operator meant. */

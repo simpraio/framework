@@ -14,7 +14,7 @@ use InvalidArgumentException;
 
 final class HttpClient
 {
-    /** @param array<string, mixed> $options */
+    /** @param array<array-key, mixed> $options */
     public static function request(string $url, array $options = []): Response
     {
         // First, so a refused URL - credentials included - is never sent anywhere.
@@ -40,13 +40,13 @@ final class HttpClient
         return self::attempt($config, $url, $requestOptions, $flight);
     }
 
-    /** @param array<string, mixed> $options */
+    /** @param array<array-key, mixed> $options */
     public static function get(string $url, array $options = []): Response
     {
         return self::request($url, ['method' => 'GET', ...$options]);
     }
 
-    /** @param array<string, mixed> $options */
+    /** @param array<array-key, mixed> $options */
     public static function post(string $url, array $options = []): Response
     {
         return self::request($url, ['method' => 'POST', ...$options]);
@@ -102,6 +102,12 @@ final class HttpClient
      */
     private static function dial(Config $config, string $url, RequestOptions $options, Flight $flight, bool $redirect): array
     {
+        // cURL would refuse it too, but under the same error a server's unknown HTTP version gets after reading
+        // the whole request: refused here, it is known that nothing left.
+        $scheme = Url::parse($url)?->scheme;
+        if (!in_array($scheme, $config->allowedProtocols, strict: true)) {
+            throw $flight->failure("HTTP client protocol \"{$scheme}\" is not allowed", $url, CURLE_UNSUPPORTED_PROTOCOL);
+        }
         // A hop or retry with no time left is not worth a lookup.
         $flight->timeLeft($url);
         // Revalidate every hop and retry, then pin this resolution: no second lookup, and DNS rebinding cannot swap the address.
@@ -125,9 +131,13 @@ final class HttpClient
             $curlOptions[CURLOPT_RESOLVE] = [Resolve::entry($url, $pinned)];
         }
 
-        // The attempt gets what is left of the call's timeout, not a timeout of its own.
-        unset($curlOptions[CURLOPT_TIMEOUT]);
-        $curlOptions[CURLOPT_TIMEOUT_MS] = $remaining;
+        // The attempt gets what is left of the call's timeout, not a timeout of its own. The option is a
+        // C long, 32 bits on Windows, which refuses anything past 24.8 days.
+        $transferTimeout = min($remaining, 2_147_483_647);
+        $curlOptions[CURLOPT_TIMEOUT_MS] = $transferTimeout;
+        /** @var int $connectTimeout */
+        $connectTimeout = $curlOptions[CURLOPT_CONNECTTIMEOUT];
+        $curlOptions[CURLOPT_CONNECTTIMEOUT] = min($connectTimeout, (int)ceil($transferTimeout / 1000));
 
         self::configure($handle, $curlOptions, $url, $flight);
 

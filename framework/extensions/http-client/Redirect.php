@@ -15,7 +15,6 @@ final class Redirect
         return in_array($status, [301, 302, 303, 307, 308], strict: true);
     }
 
-    /** Where a Location header points, resolved against the URL that returned it. */
     public static function target(string $base, string|array|null $location): ?string
     {
         if (is_array($location)) {

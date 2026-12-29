@@ -191,7 +191,7 @@ final class Db
     private static function write(string $type, string $table, array $data): int
     {
         if (!$data) {
-            throw new RuntimeException($type . ' INTO ' . $table . '(): data is empty');
+            throw new RuntimeException(strtolower($type) . '(): data is empty');
         }
         $cols = array_keys($data);
         $sql = $type . ' INTO ' . self::ident($table)

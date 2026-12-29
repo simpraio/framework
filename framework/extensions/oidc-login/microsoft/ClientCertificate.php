@@ -46,7 +46,6 @@ final readonly class ClientCertificate
 
     private static function certificate(?string $pem): ?OpenSSLCertificate
     {
-        // @mago-expect analysis:invalid-argument -- openssl_x509_read() takes OpenSSLCertificate|string; the analyzer's stub omits string.
         $certificate = $pem === null ? false : Silently::call(static fn(): OpenSSLCertificate|false => openssl_x509_read($pem));
 
         return $certificate instanceof OpenSSLCertificate ? $certificate : null;

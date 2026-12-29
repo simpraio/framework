@@ -117,12 +117,7 @@ final readonly class Egress
         $ips = is_array($resolved) ? $resolved : [];
 
         $records = Silently::call(static fn(): array|false => dns_get_record($host, DNS_AAAA));
-        /** @var list<array<string, mixed>> $aaaa */
-        $aaaa = array_values(array_filter(
-            is_array($records) ? $records : [],
-            static fn(mixed $record): bool => is_array($record),
-        ));
-        foreach ($aaaa as $record) {
+        foreach (is_array($records) ? $records : [] as $record) {
             if (!array_key_exists('ipv6', $record) || !is_string($record['ipv6'])) {
                 continue;
             }

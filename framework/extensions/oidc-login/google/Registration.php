@@ -8,8 +8,8 @@ use core\config\Cast;
 use core\config\RedactsSecrets;
 use extensions\oidc_login\oidc\Registration as OidcRegistration;
 use extensions\oidc_login\Provider;
-use InvalidArgumentException;
 use JsonSerializable;
+use RuntimeException;
 use SensitiveParameter;
 
 final readonly class Registration implements OidcRegistration, JsonSerializable
@@ -41,7 +41,7 @@ final readonly class Registration implements OidcRegistration, JsonSerializable
         $clientId = Cast::trimmedString($raw['client_id'] ?? null, 'extensions.oidc-login.google.client_id');
         $secret = Cast::trimmedString($raw['client_secret'] ?? null, 'extensions.oidc-login.google.client_secret');
         if ($enabled && ($clientId === '' || $secret === '')) {
-            throw new InvalidArgumentException('extensions.oidc-login.google requires client_id and client_secret when enabled.');
+            throw new RuntimeException('extensions.oidc-login.google requires client_id and client_secret when enabled.');
         }
 
         return new self(

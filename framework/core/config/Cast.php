@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace core\config;
 
+use core\http\Url;
 use core\tools\IntegerRange;
+use InvalidArgumentException;
 use RuntimeException;
 
 final class Cast
@@ -26,6 +28,17 @@ final class Cast
         throw new RuntimeException("Config: '{$field}' must be an integer, got " . get_debug_type($value));
     }
 
+    /** An integer refused below $minimum rather than raised to it: a value written out of range meant something else. */
+    public static function atLeast(mixed $value, string $field, int $minimum, int $default): int
+    {
+        $int = self::int($value, $field, $default);
+        if ($int < $minimum) {
+            throw new RuntimeException("Config: '{$field}' must be at least {$minimum}, got {$int}");
+        }
+
+        return $int;
+    }
+
     public static function bool(mixed $value, string $field, bool $default = false): bool
     {
         if ($value === null) {
@@ -45,11 +58,7 @@ final class Cast
         return $coerced;
     }
 
-    /**
-     * Match case-insensitively and return the configured canonical spelling.
-     *
-     * @param non-empty-list<string> $allowed canonical spellings
-     */
+    /** @param non-empty-list<string> $allowed canonical spellings */
     public static function oneOf(mixed $value, string $field, array $allowed, string $default): string
     {
         $candidate = self::string($value, $field, $default);
@@ -82,5 +91,14 @@ final class Cast
     public static function trimmedString(mixed $value, string $field, string $default = ''): string
     {
         return trim(self::string($value, $field, $default));
+    }
+
+    public static function path(mixed $value, string $field, string $default = ''): string
+    {
+        try {
+            return Url::configuredPath(self::string($value, $field, $default), 'INVALID_CONFIG_PATH');
+        } catch (InvalidArgumentException $e) {
+            throw new RuntimeException("Config: '{$field}' must be a path on this site, without control characters", previous: $e);
+        }
     }
 }

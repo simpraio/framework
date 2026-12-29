@@ -6,17 +6,59 @@ namespace core\db;
 
 use core\config\dto\Database;
 use PDO;
+use PDOException;
 use Pdo\Mysql;
 use RuntimeException;
+use Throwable;
 
-final readonly class Connector
+final class Connector
 {
+    /**
+     * Repeated rather than retried for connect_timeout seconds: with the database down, every optional
+     * reader of one request (translation, seo, registry, the error log) would otherwise wait
+     * connect_timeout in turn. After that the next call tries again, so a long-running CLI job recovers.
+     */
+    private ?Throwable $failure = null;
+    private float $retryAt = 0.0;
+
     public function __construct(
-        private Database $config,
+        private readonly Database $config,
     ) {
     }
 
     public function open(): PDO
+    {
+        if ($this->failure !== null && hrtime(true) / 1_000_000_000 < $this->retryAt) {
+            throw self::repeat($this->failure);
+        }
+        try {
+            $pdo = $this->openOnce();
+        } catch (Throwable $e) {
+            $this->failure = $e;
+            $this->retryAt = hrtime(true) / 1_000_000_000 + $this->config->connectTimeout;
+            throw $e;
+        }
+        $this->failure = null;
+        return $pdo;
+    }
+
+    /**
+     * A new exception each time, never the remembered one: PHP chains an exception that is in flight
+     * onto the one thrown, so throwing the same object from a finally block would collect it.
+     */
+    private static function repeat(Throwable $failure): Throwable
+    {
+        $code = $failure->getCode();
+        $code = is_int($code) ? $code : 0;
+        if (!$failure instanceof PDOException) {
+            return new RuntimeException($failure->getMessage(), $code);
+        }
+        $repeated = new PDOException($failure->getMessage(), $code);
+        $repeated->errorInfo = $failure->errorInfo;
+        return $repeated;
+    }
+
+    private function openOnce(): PDO
     {
         if ($this->config->driver !== 'mysql') {
             return $this->connect();
@@ -43,11 +85,7 @@ final readonly class Connector
         );
     }
 
-    /**
-     * TLS attributes use integer keys, which database.options refuses.
-     *
-     * @return array<int, mixed>
-     */
+    /** @return array<int, mixed> */
     private function tlsOptions(): array
     {
         $ssl = $this->config->ssl;
@@ -100,7 +138,7 @@ final readonly class Connector
 
             $options[$initCommandAttr] = "SET time_zone = '+00:00'";
         }
-        // Last, so database.options cannot weaken either of them.
+        // Last, so the options of a Database built in code cannot weaken either of them.
         $options[PDO::ATTR_ERRMODE] = PDO::ERRMODE_EXCEPTION;
         $options[PDO::ATTR_EMULATE_PREPARES] = false;
 

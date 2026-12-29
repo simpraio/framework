@@ -16,10 +16,6 @@ final class State
 
         $key = $config->sessionKey;
 
-        if ($key === '') {
-            return self::guest();
-        }
-
         // Guest checks must not create sessions.
         if (!Session::isStarted() && !Session::hasCookie()) {
             return self::guest();
@@ -108,7 +104,8 @@ final class State
         $fingerprint = self::credentialFingerprint((string)($row['password'] ?? ''));
         /** @var mixed $sessionFingerprint */
         $sessionFingerprint = $data['credential_fingerprint'] ?? null;
-        if (is_string($sessionFingerprint) && !hash_equals($sessionFingerprint, $fingerprint)) {
+        // A session without one is bound to no credential: adopting it would trust whatever wrote the slot.
+        if (!is_string($sessionFingerprint) || !hash_equals($sessionFingerprint, $fingerprint)) {
             return null;
         }
 

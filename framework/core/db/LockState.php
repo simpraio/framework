@@ -36,8 +36,12 @@ final class LockState
         $this->held++;
     }
 
-    public function leave(): void
+    public function leave(string $name): void
     {
+        // Lost while the callback ran: no connection is left for the release to find that on.
+        if ($this->lost) {
+            $this->releaseFoundConnectionLost($name);
+        }
         $this->held--;
         if ($this->held === 0) {
             $this->lost = false;
@@ -63,7 +67,7 @@ final class LockState
     {
         // @mago-expect lint:no-empty-catch-clause -- logging may be unavailable and must not fail Db::lock().
         try {
-            Log::warning('Db::lock() found its connection lost at release: exclusivity may have lapsed while the callback ran', [
+            Log::warning('Db::lock() lost its connection: exclusivity may have lapsed while the callback ran', [
                 'lock' => $name,
             ]);
         } catch (Throwable) {

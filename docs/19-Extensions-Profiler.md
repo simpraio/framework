@@ -14,7 +14,9 @@ return [
 ];
 ```
 
-When enabled, the Boot hook's `after()` method appends the timing report as an HTML comment at the end of every `text/html` response in which at least one mark was recorded. Non-HTML responses are not modified.
+When enabled, the Boot hook's `after()` method appends the timing report as an HTML comment at the end of every `text/html` response in which at least one mark was recorded. The media type is compared case-insensitively, without its parameters. Non-HTML responses are not modified.
+
+Marks end with the request: they are cleared after each response, and at the start of a request any mark older than `$_SERVER['REQUEST_TIME_FLOAT']` is dropped, which is what a request whose controller threw leaves behind in a long-running process. Marks made earlier in the same request, in `public/index.php`, an extension's `boot()` or an earlier hook, are kept.
 
 ## Public API
 

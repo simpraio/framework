@@ -11,6 +11,8 @@ use InvalidArgumentException;
 
 final class Options
 {
+    private const array KNOWN = ['method', 'headers', 'data', 'raw', 'cookies', 'timeout', 'connect_timeout', 'follow_redirects'];
+
     /**
      * @param array<string, string|list<string>> $responseHeaders
      * @return array<int, mixed>
@@ -34,7 +36,6 @@ final class Options
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_PROTOCOLS_STR => implode(',', $config->allowedProtocols),
             CURLOPT_CONNECTTIMEOUT => self::timeout($options->connectTimeout, $config->connectTimeout),
-            CURLOPT_TIMEOUT => self::callTimeout($config, $options),
             CURLOPT_HEADER => false,
             CURLOPT_VERBOSE => false,
             CURLOPT_URL => $url,
@@ -82,6 +83,19 @@ final class Options
     public static function callTimeout(Config $config, RequestOptions $options): int
     {
         return self::timeout($options->timeout, $config->timeout);
+    }
+
+    /**
+     * A misspelled key would be ignored, and the request sent without what it was meant to carry.
+     *
+     * @param array<array-key, mixed> $options
+     */
+    public static function refuseUnknown(array $options): void
+    {
+        $unknown = array_key_first(array_diff_key($options, array_flip(self::KNOWN)));
+        if ($unknown !== null) {
+            throw new InvalidArgumentException("HTTP client option \"{$unknown}\" rejected");
+        }
     }
 
     /** A per-request timeout as given: whole seconds, as an integer or its decimal string, or null for the configured one. */

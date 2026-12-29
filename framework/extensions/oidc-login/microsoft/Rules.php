@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace extensions\oidc_login\microsoft;
 
 use core\config\Cast;
-use InvalidArgumentException;
+use RuntimeException;
 
 final class Rules
 {
@@ -18,7 +18,7 @@ final class Rules
 
         if ($tenant === '') {
             if ($enabled) {
-                throw new InvalidArgumentException('extensions.oidc-login.microsoft.tenant is required when enabled.');
+                throw new RuntimeException('extensions.oidc-login.microsoft.tenant is required when enabled.');
             }
 
             return '';
@@ -30,7 +30,7 @@ final class Rules
 
         // The tenant becomes an authority URL segment; arbitrary path text is not allowed.
         if (!Guid::isValid($tenant)) {
-            throw new InvalidArgumentException(
+            throw new RuntimeException(
                 'extensions.oidc-login.microsoft.tenant must be a directory GUID, or one of: '
                 . implode(', ', self::MULTI_TENANT)
             );
@@ -43,7 +43,7 @@ final class Rules
     public static function scopes(mixed $value): array
     {
         if ($value !== null && !is_array($value)) {
-            throw new InvalidArgumentException('extensions.oidc-login.microsoft.scopes must be a list of scope names.');
+            throw new RuntimeException('extensions.oidc-login.microsoft.scopes must be a list of scope names.');
         }
 
         $raw = $value ?? ['openid', 'profile', 'email'];
@@ -55,7 +55,7 @@ final class Rules
 
             // The scope parameter is space-separated: one entry holding whitespace would request several.
             if (preg_match('/\s/', $name) === 1) {
-                throw new InvalidArgumentException('extensions.oidc-login.microsoft.scopes must be a list of scope names.');
+                throw new RuntimeException('extensions.oidc-login.microsoft.scopes must be a list of scope names.');
             }
 
             if ($name === '' || in_array($name, $scopes, strict: true)) {

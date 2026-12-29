@@ -6,7 +6,7 @@ namespace extensions\oidc_login\microsoft\groups;
 
 use core\config\Cast;
 use extensions\oidc_login\microsoft\Guid;
-use InvalidArgumentException;
+use RuntimeException;
 
 final readonly class Policy
 {
@@ -72,7 +72,7 @@ final readonly class Policy
     private static function groupIds(mixed $value): array
     {
         if (!is_array($value)) {
-            throw new InvalidArgumentException('extensions.oidc-login.microsoft.allowed_groups must be an array of group IDs.');
+            throw new RuntimeException('extensions.oidc-login.microsoft.allowed_groups must be an array of group IDs.');
         }
 
         $groups = [];
@@ -82,7 +82,7 @@ final readonly class Policy
 
             // Token group claims contain stable object IDs, not mutable display names.
             if (!Guid::isValid($id)) {
-                throw new InvalidArgumentException(
+                throw new RuntimeException(
                     'extensions.oidc-login.microsoft.allowed_groups takes group object IDs (GUIDs), not display names.'
                 );
             }

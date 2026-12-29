@@ -41,6 +41,14 @@ final readonly class Database implements JsonSerializable
     public static function fromArray(array $raw): self
     {
         $options = self::settings($raw, 'options');
+        // PDO's constructor skips string keys and integer ones are refused above, so a setting here would
+        // be accepted and never applied.
+        if ($options !== []) {
+            throw new RuntimeException(
+                "Config: 'database.options' is not passed to the connection, so it must be empty: remove it. "
+                . 'Set TLS in database.ssl and waits in database.connect_timeout and database.read_timeout.',
+            );
+        }
         $ssl = self::settings($raw, 'ssl');
         $driver = Cast::string($raw['driver'] ?? null, 'database.driver');
         $hostname = Cast::string($raw['hostname'] ?? null, 'database.hostname');
@@ -58,6 +66,10 @@ final readonly class Database implements JsonSerializable
             ));
         }
         $port = Cast::int($raw['port'] ?? null, 'database.port');
+        // mysqlnd wraps a larger number into the port range: 70000 reaches whatever listens on 4464.
+        if ($port < 0 || $port > 65_535) {
+            throw new RuntimeException("Config: 'database.port' must be 0 to 65535, got {$port}");
+        }
         // On Unix-like systems mysqlnd takes the local socket for "localhost" and ignores the port, so
         // a port other than the default would silently reach whatever server listens on that socket.
         // On Windows it connects to localhost over TCP and uses the port.

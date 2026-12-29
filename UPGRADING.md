@@ -65,6 +65,213 @@ project-root `VERSION` records the target release; do not update it after a fail
 6. Run your test suite and smoke-test staging with `project.debug = false`.
 7. Only after the upgrade steps and validation succeed, update the project-root `VERSION` to the target package's `VERSION`. Leave it unchanged if the upgrade is incomplete or a check fails.
 
+## 5.5.0 -> 5.6.0
+
+**Impact:** low. Replace the framework files and copy `AGENTS.md`; there are no schema changes. Settings
+that never did what they said are now refused instead of ignored or quietly corrected, misused calls
+throw instead of being ignored, and one CLI tool is gone.
+
+### Conditional
+
+1. If `database.options` holds anything - `'options' => ['timeout' => 5]`, say - the first database use
+   and `tools/migrate.php` now stop with a config error naming the key. Nothing in it ever reached the
+   connection, so remove it: set TLS in `database.ssl` and waits in `database.connect_timeout` and
+   `database.read_timeout`. Absent, `null` and `[]` stay valid.
+2. If `extensions.auth.login_attempts_window` is `0` or negative, loading the auth config now stops naming
+   the key. It used to be raised to 1 second, a lockout that lasted a second. Set the window you meant in
+   seconds; the default is 900.
+3. `tools/clear-cache.php` and `tests/integration/clear_cache.php` are removed: the tool cleared only the
+   APCu of the command-line process running it, which no web request reads. Delete both if your project
+   carries them, and drop the tool from any deploy script; reload PHP-FPM or Apache to clear the
+   framework's derived APCu keys.
+4. If a link or bookmark uses a controller segment with a hyphen before a digit (`/reports/q-4` for
+   `modules\reports\Q4`), it now answers 404 even if `templates/reports/q-4.html` exists. Link to
+   `/reports/q4`, the spelling access rules use. If the controller renders that template, rename it to
+   `templates/reports/q4.html`. Use `q4` in `route.default_controller` and the `controller` column of
+   `aliases` too. Without a matching controller, `q-4.html` can still serve a template-only page.
+5. A template-only page (a template with no controller) now answers 404 on a URL with an extra segment:
+   `/docs/start/7` no longer renders `/docs/start`. If you link to such a URL, link to the page itself,
+   or add a controller if the segment was meant to be read.
+6. `Session::rotate()` and `Session::regenerate()` now throw a `RuntimeException` when PHP cannot issue a
+   new session ID - after output has been sent, typically. The call shape is unchanged
+   (`Session::rotate(): void`, `Session::regenerate(bool $deleteOld = true): void`). Where warnings are
+   reported this already failed, as an `ErrorException`; only a host that masks warnings sees a change.
+7. If a `cache_ttl` - `route.aliases`, `extensions.registry`, `extensions.seo` or `extensions.translation` -
+   is negative, loading the config now stops naming the key. It was read as 0, which APCu keeps forever.
+   Set the seconds you meant; `0` stays valid and still means never expires.
+8. If `extensions.auth.login_attempts` is `0` or negative, loading the auth config now stops naming the key.
+   It was raised to 1, which locked an account out after one attempt. The default is 5.
+9. If `extensions.http-client.allowed_protocols` is not a list (`'https'`), or names neither `http` nor
+   `https`, loading the config now stops naming the key. Write it as a list: `['https']`.
+10. `Flash::withErrors()` now throws `InvalidArgumentException` for anything but a field name => message
+    map. A list of messages (`['Invalid credentials']`), a numeric field name or a message that is not a
+    string was dropped on the next request; key it by a field name instead.
+11. `HttpClient::request()`, `get()` and `post()` now throw `HttpClientException` (`sent` false) for an
+    option key they do not know. The keys are `method`, `headers`, `data`, `raw`, `cookies`, `timeout`,
+    `connect_timeout` and `follow_redirects`; anything else used to be ignored.
+12. If one `rawTokens()` call passes a value carrying another of the same call's markers
+    (`['A' => '{B}', 'B' => 'x']`) and relies on it being filled, fill it in a second call. Whether it was
+    filled used to depend on key order.
+13. The HTTP client's `headers` option now throws `HttpClientException('HTTP client headers rejected')`
+    (`sent` false) when it is not an array or `null` - a header line given as a string - or when it has a
+    numbered entry, such as cURL's list of `'Authorization: Bearer x'` lines. Both used to send the
+    request without those headers. Pass a map: `['Authorization' => 'Bearer x']`.
+14. If `language.available` lists exactly one language, which is also `language.default`,
+    `Aliases::uri()` and the `seo` canonical no longer carry its prefix: `/en/docs` is now `/docs`. A path
+    that itself starts with a language code keeps it. Both URLs still route; check any link or sitemap
+    you compare against them.
+15. If `language.available` lists several languages including `language.default`, an unprefixed page in
+    the default language now declares a prefixed canonical: `/docs` declares `/en/docs` for default `en`.
+    Both URLs still route; update any sitemap or link you compare against the canonical. An unlisted
+    default language remains unprefixed.
+16. Configuration refusals in `auth`, `oidc-login` and `ratelimit` now throw `RuntimeException`, as core's
+    and the other extensions' do, instead of `InvalidArgumentException`, and the message names the key:
+    `Config: 'extensions.auth.guest_route' must be a path on this site, without control characters`
+    where it was `INVALID_AUTH_REDIRECT_PATH`. Code catching `InvalidArgumentException`, or matching the
+    old messages, around loading these settings needs a change. A route passed to `Auth::logout()` or
+    `Login::logout()` by code still throws `InvalidArgumentException('INVALID_AUTH_REDIRECT_PATH')` or
+    `('INVALID_OIDC_LOGIN_REDIRECT_PATH')`. Messages from the oidc-login provider settings keep their
+    wording, except those for `success_redirect` and `failure_redirect`, which change as above, and the
+    one for two providers sharing a session key, which now names the key.
+17. If any `extensions.<name>` section is not an array (`'security' => false`), the config now stops
+    naming it. Replace it with `['enabled' => false]`, which is what was meant.
+18. `Response::cookie()` and `clearCookie()` now throw `InvalidArgumentException` for a cookie
+    `setcookie()` would refuse. A name holding `=,; ` or whitespace, an unknown option key, a path or
+    domain holding `,;` or whitespace, NUL in a name/path/domain, CR/LF/NUL in `samesite`, an
+    array or non-stringable object for a string option, an expiry past year 9999, and `partitioned`
+    without `secure` are refused. `partitioned` needs PHP 8.5+; even `false` is an unknown option on
+    PHP 8.4. Option names remain case-insensitive, as in PHP.
+19. If `session.name` is numeric, empty, or holds `=,;.[` or whitespace, or `session.same_site` is `None`
+    with `session.secure` false, loading the config now stops naming the key. Pick a plain name such as
+    `SID`, and use `None` only over HTTPS.
+20. The HTTP client's `headers` option now throws `HttpClientException` (`sent` false) for an entry
+    it used to drop: a name that is not a token, or a value with CR, LF or NUL, or one that is not a
+    scalar. Look for headers built from input that may carry a line break.
+21. If `extensions.http-client` sets `timeout`, `connect_timeout` or `max_response_bytes` below 1,
+    `retries` or `retry_delay` below 0, or `proxy` or `cookie_jar_dir` to a boolean, array or object,
+    loading the config now stops naming the key. Integers and floats become strings through the
+    shared string cast; `null` or an empty string still means unset.
+22. Code constructing `extensions\http_client\Response` itself, such as a test double, drops the fourth
+    argument: `new Response(200, $headers, $body, $decoded)` becomes
+    `new Response(200, ['content-type' => 'application/json'], json_encode($decoded))`.
+23. If `extensions.mail.transport` is neither `smtp` nor `native`, loading the mail config now stops
+    naming the key. An `smtp.port` outside 1 to 65535 or an `smtp.timeout` below 1 is refused only when
+    the first message is sent over SMTP, as a missing `smtp.host` is: check these settings and send a
+    test message after upgrading. Code matching `SMTP_HOST_MISSING` matches
+    `Config: 'extensions.mail.smtp.host' must be set for the smtp transport.` instead.
+24. If `extensions.auth.default_policy` is neither `allow` nor `deny`, or `revalidate_interval` is
+    negative, loading the auth config now stops naming the key. Letter case no longer matters: `'Allow'`
+    was read as `deny` and now opens every route without a rule. Check that the value says what you want.
+25. `Log::setLevel()` now throws `InvalidArgumentException` for any level but `debug`, `info`, `warning`
+    and `error`.
+26. A log alert matching `Db::lock() found its connection lost at release` matches
+    `Db::lock() lost its connection` instead.
+27. Add these two lines to your project's own `public/index.php`, right after
+    `declare(strict_types=1);`, so a core bundle that cannot be built is not printed:
+
+    ```php
+    ini_set(option: 'display_errors', value: '0');
+    ini_set(option: 'zend.exception_ignore_args', value: '1');
+    ```
+28. If a form or a client sends a method other than GET, HEAD, OPTIONS, POST, PUT, PATCH or DELETE
+    (WebDAV's PROPFIND, say) to a route the `csrf` extension guards, it now needs the token, as a POST
+    does, or it is answered 419.
+29. These settings now stop the config from loading, naming the key, where they were quietly corrected:
+    `session.path` or `session.domain` with a comma, semicolon, whitespace or NUL; `project.max_json_depth` below 1 or above
+    2147483646; a negative `log.retention_days` or `extensions.error-log.retention_days` (use `0` to keep
+    everything); and for oidc-login a blank `session_key` (leave it out for the default), a
+    `clock_skew` outside 0-300 and a `flow_ttl` below 30. A `database.port` above 65535 or negative stops
+    the first database use instead, and `tools/migrate.php`.
+30. If an oidc-login `session_key` is `_csrf_token`, `__flash_errors` or `__flash_input`, pick another:
+    loading the config now stops, as it would have overwritten the CSRF token or the flash messages.
+31. If code passes the HTTP client a header whose value is empty or only spaces, it now throws
+    `HTTP client header '<name>' value rejected`. Leave the header out instead: cURL never sent it. An
+    empty `Accept` or `Content-Type` also removed the one cURL adds by itself, which comes back once you
+    leave it out; send the value you want there.
+32. A Microsoft sign-in whose ID token carries a `sub` that is not 1 to 255 printable ASCII characters
+    now fails with `MS_LOGIN_TOKEN_INVALID`. Microsoft issues none such; this only refuses a forged one.
+33. If a long-running CLI job catches a failed database connect and retries at once, the retry now
+    fails at once with the same message, without trying, until `connect_timeout` seconds have passed.
+    Wait that long between attempts.
+34. If a template relied on `Template::tokens()` searching a filled value for the same call's later
+    tokens (`{{A}}` with `['A' => 'B', 'B' => 'X']` gave `X`), fill the inner token in a second call:
+    it now gives `{B}`.
+35. A log alert or test matching `INSERT INTO <table>(): data is empty` matches
+    `insert(): data is empty` (or `replace(): data is empty`) instead.
+36. If code builds a `Response` with a status outside 100-599 (`new Response($body, 0)`,
+    `->status(1000)`), it now throws `InvalidArgumentException`. Use the status the client should see. So
+    does a constructor Content-Type holding CR, LF or NUL: check a stored or uploaded media type first.
+37. If a controller passes a template block anything but `true`, `false`, `'show'`, `'hide'`, `'true'`,
+    `'false'` or `''` - a `'1'` from a database, a row count, `null` - it now throws
+    `InvalidArgumentException` naming the block. Pass a comparison: `'IsActive' => (int)$row['active'] === 1`.
+38. If the auth `session_key` is `_csrf_token`, `__flash_errors` or `__flash_input`, pick another:
+    loading the config now stops.
+39. If code calls `extensions\security\Csp::nonce()` or reads `Csp::NONCE`, both are private now. Put
+    the `{_csp_nonce}` placeholder in the page and the policy instead.
+40. If a test calls `extensions\mail\Envelope::headers()`, it is removed: read `headersBlock()`.
+41. If `tools/migrate.php` runs on Linux with `database.hostname` `localhost` and a port other than
+    3306, it now stops before connecting. Use `127.0.0.1` to reach that port, as the application must.
+42. If `seo` is enabled, every computed canonical is now built from the route instead of the requested URL:
+    the page's alias, or else the shortest path that reaches it, with a language prefix as steps 14 and 15
+    say. On a site that lists no languages, `/docs/` and `/main/docs` now declare `/docs` (with `main` as the
+    default module), and `/blog/post/7/` declares `/blog/post/7`. After upgrading, compare the
+    `<link rel="canonical">` of your pages with your sitemap and your web server's redirects: a canonical
+    must not name a URL that redirects, as it would where the server adds or removes trailing slashes. Drop
+    that redirect, or set `canonical_url` in the `seo` table, which applies to pages without an id.
+43. If your project vendors the generic test suite, replace all of it - `tests/core/`, `tests/extensions/`,
+    `tests/integration/`, `tests/root.php`, `tests/helpers.php` and `tests/run_all.php` - from the
+    framework's development repository at the 5.6.0 release, and delete
+    `tests/integration/clear_cache.php`. The 5.5.0 suite fails against 5.6.0: it calls
+    `Envelope::headers()` and expects invalid HTTP client headers to be dropped.
+44. If code writes to `extensions\mail\Message::$attachments`, it now throws an `Error`: the property can be
+    read but only `attach($name, $data)` adds to it. Replace `$message->attachments[] = [...]` with
+    `$message->attach($name, $data)`, which detects the media type itself. To drop attachments, build a new
+    message.
+
+### Good to know
+
+- `Session::get($key, $default)` and `Session::pull($key, $default)` now return `null` for a key that holds
+  `null`; before, they returned `$default`. Code that stores `null` to mean "not set" should call
+  `Session::forget()` instead, or test the value it reads.
+- `Log::setLevel()` accepts a level in any letter case, as `log.level` already did.
+- An extension set to `enabled => false` no longer has its other settings checked on every request, so the
+  refusals above reach it only once you enable it or code calls into it. An extension of your own whose
+  `Config.php` has no `fromArray()` used to run whatever `enabled` said; `false` now turns it off.
+  Every extension's explicit `enabled` is now parsed as a boolean before its config is built. If a custom
+  config used to ignore an invalid value such as `'maybe'`, loading now throws `RuntimeException`
+  naming `extensions.<name>.enabled`; use a supported boolean value or leave the key out.
+- Auth login throttle counters start from zero once at deploy: their keys are now SHA-256. On Linux their
+  directory is now `simpra-auth-rl-<uid>` in PHP's temp directory, one per account PHP runs as, so sites
+  under different accounts can share `/tmp`; the old `simpra-auth-rl` can be deleted. If your project
+  carries its own copy of `tools/prune-auth-counters.php`, replace it: the old one skips the new counter
+  files. Replace a copy of `tools/migrate.php` too, for its fixes above and in the changelog.
+- `Request::all()` and `Request::json()` are annotated `array<array-key, mixed>`, as PHP turns a numeric key
+  into an integer. What they return is unchanged, but a static analyser may now ask code that passes the
+  array on as `array<string, mixed>` to check or convert its keys.
+- A signed-in session from before 5.0.0, which carries no credential fingerprint, is signed out at its next
+  revalidation instead of adopted. Such a session would have had to survive since then.
+- A Host header with a malformed port (`example.com:8o`, `example.com:`) is now refused by the Host check.
+- `Response::send()` after stray output logs a warning naming where the output began.
+- An SMTP relay that answers `EHLO` with anything but 500, 501, 502 or 504 is no longer greeted again with
+  `HELO`, so mail through a relay that refused only `EHLO` with another code now fails with its answer.
+- A session data read or write, ID rotation or destruction after `session_write_close()` reopens the
+  session on web requests. A logout there now deletes the stored session, which it failed to do before,
+  and `Session::set()` there is now saved instead of silently dropped. After output has been sent,
+  reopening throws instead. `isStarted()` and `hasCookie()` remain passive checks. Failed starts and
+  destruction also throw even when PHP warnings are masked.
+- ERROR log lines for an uncaught exception that wraps others carry a `previous` context key: up to five
+  `Class: message in file:line` entries, outermost first.
+- A `canonical_url` set in the `seo` table applies to the page without an id only; its item pages keep the
+  canonical computed from their own route.
+- New and optional: `core\http\Aliases::canonical()` returns the path a route is published under.
+- New and optional: `core\http\HeaderField::mediaType()` returns the media type of a Content-Type value.
+- `Aliases::uri()` returns `null` for a route with an id: only the page without one has an alias.
+- Reverse lookup skips aliases that start with a listed language code when their own language is unlisted.
+  It uses another reachable alias, or `canonical()` falls back to a convention path. Rename such an alias
+  if you want it to remain the page's public alias.
+- An OIDC `HTTP_UNAVAILABLE` failure message now ends in its kind - `(HTTP client egress blocked)`,
+  `(cURL error 60)` - so code comparing the whole message must compare `$e->reason` instead.
+
 ## 5.4.0 -> 5.5.0
 
 **Impact:** none for most applications. Replace the framework files and copy `AGENTS.md`; there are no
@@ -533,9 +740,8 @@ authenticates to the origin with `Authorization`: those pages are no longer cach
       rather than fatal errors.
     - A project holding both `framework.local.php` and `config/framework.local.php` now runs
       its tests against the `config/` one, as the application already did.
-    - If you copied `tools/clear-cache.php`, copy it again: the old one required `tests/`. It
-      reaches only its own process's APCu, so reload PHP-FPM or Apache to clear the web
-      server's.
+    - If you copied `tools/clear-cache.php`, delete it: later releases no longer ship it. It
+      reached only its own process's APCu; reload PHP-FPM or Apache to clear the web server's.
     - If you copied the auth example, add the `auth_access` allow rows for `main/login` and
       `main/logout` that `default_policy = 'deny'` needs (see its README), rename
       `{LOGIN_ERROR}` to `{HasLoginError}`, and check the return target with
@@ -732,7 +938,9 @@ authenticates to the origin with `Authorization`: those pages are no longer cach
 8. A `session.lifetime` longer than `session.gc_maxlifetime` raises it for this application's
    own garbage collection, and never lowers a longer server value. In a shared save path
    another collector - another application, or a cron job such as Debian's `sessionclean` -
-   can still remove data sooner: give a long lifetime a `save_path` of its own.
+   can still remove data sooner: give a long lifetime a `save_path` of its own, and on Debian or
+   Ubuntu set `session.gc_probability` above 0 in this application's own PHP-FPM pool, never
+   server-wide, or nothing there is ever deleted (docs/08-Session.md).
 9. XML responses - `text/xml`, `application/xml` and every `+xml` type, SVG and XHTML among
    them - get `Content-Security-Policy`, `X-Frame-Options`, `Permissions-Policy` and the
    cross-origin policies, as HTML pages do; their CSP carries no nonce source, since only an
@@ -959,7 +1167,8 @@ and the other two concern credentials.
 23. If you send mail over SMTP with a password, it is no longer trimmed. Remove whitespace from
     the configured password only if it is not part of the real credential.
 24. If `extensions.auth` is enabled, login throttling checks the file-counter directory even
-    when APCu is enabled. On POSIX, check that `simpra-auth-rl` under the workers' temp directory
+    when APCu is enabled. On POSIX, check that `simpra-auth-rl` (since 5.6.0
+    `simpra-auth-rl-<uid>`, one per account PHP runs as) under the workers' temp directory
     is not a link, not writable by group or others, and owned by the account PHP runs as where
     ownership checks are available. Otherwise login checks fail with
     `AUTH_RATE_LIMIT_DIRECTORY_NOT_PRIVATE`, not necessarily during boot. Windows skips these
@@ -1267,7 +1476,7 @@ so existing rows must be converted before any v5 writer is allowed to run.
 
    ```text
    tests/battery.php       -> tests/integration/battery.php
-   tests/clear_cache.php   -> tools/clear-cache.php
+   tests/clear_cache.php   -> removed; reload PHP-FPM or Apache to clear APCu
    tests/bench/*           -> tools/bench/*
    ```
 

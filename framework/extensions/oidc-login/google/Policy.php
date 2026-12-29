@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace extensions\oidc_login\google;
 
-use InvalidArgumentException;
+use RuntimeException;
 
 /**
  * Domain restrictions use the hd claim, never the email suffix or account-chooser hint.
@@ -47,14 +47,14 @@ final readonly class Policy
     private static function domains(mixed $value): array
     {
         if (!is_array($value)) {
-            throw new InvalidArgumentException('extensions.oidc-login.google.allowed_domains must be an array.');
+            throw new RuntimeException('extensions.oidc-login.google.allowed_domains must be an array.');
         }
 
         $domains = [];
         /** @var mixed $item */
         foreach ($value as $item) {
             if (!is_string($item)) {
-                throw new InvalidArgumentException('extensions.oidc-login.google.allowed_domains entries must be domain names.');
+                throw new RuntimeException('extensions.oidc-login.google.allowed_domains entries must be domain names.');
             }
 
             // Domain restrictions are literal hostnames, not patterns.
@@ -62,7 +62,7 @@ final readonly class Policy
             if (!str_contains($domain, '.') || str_ends_with($domain, '.')
                 || filter_var($domain, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) === false
             ) {
-                throw new InvalidArgumentException('extensions.oidc-login.google.allowed_domains entries must be domain names.');
+                throw new RuntimeException('extensions.oidc-login.google.allowed_domains entries must be domain names.');
             }
 
             if (!in_array($domain, $domains, strict: true)) {

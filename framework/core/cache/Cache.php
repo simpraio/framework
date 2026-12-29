@@ -101,20 +101,22 @@ final class Cache
             return OnceFile::run($key, $callback, $ttl);
         }
 
-        if (self::get($key) === true) {
+        // The flag lives in APCu only: the request-local tier ignores TTL, so in a long-lived process it would
+        // keep the work suppressed after APCu let it expire.
+        if ($apcu->get($key) === true) {
             return false;
         }
 
         $ran = false;
         $lockTtl = $ttl > 0 ? min($ttl, 30) : 30;
 
-        $apcu->once($key . "\0lock", static function () use ($key, $callback, $ttl, &$ran): void {
-            if (self::get($key) === true) {
+        $apcu->once($key . "\0lock", static function () use ($apcu, $key, $callback, $ttl, &$ran): void {
+            if ($apcu->get($key) === true) {
                 return;
             }
 
             $callback();
-            self::set($key, true, $ttl);
+            $apcu->set($key, true, $ttl);
             $ran = true;
         }, $lockTtl, $waitSeconds);
 

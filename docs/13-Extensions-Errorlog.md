@@ -26,7 +26,7 @@ and `NOW()`-based retention use the same clock. Convert to a display timezone on
 | Call | Returns | Description |
 | --- | --- | --- |
 | `Logger::log($throwable, $config)` | `void` | Writes the exception to the `error_log` table. The `$config` argument is optional - omitting it reads from the extension config automatically. Internal sink failures fall back to `error_log()` to avoid masking the original exception, as one line with configured secrets stripped and control characters escaped. |
-| `Logger::purge($retentionDays)` | `void` | Deletes rows older than `$retentionDays`. A value of `0` or less deletes nothing, so `retention_days = 0` keeps every row and leaves cleanup to you; a negative `retention_days` is read as `0`. Called automatically by the Boot hook once per day. |
+| `Logger::purge($retentionDays)` | `void` | Deletes rows older than `$retentionDays`. A value of `0` or less deletes nothing, so `retention_days = 0` keeps every row and leaves cleanup to you; a negative `retention_days` is refused when the config loads. Called automatically by the Boot hook once per day. |
 
 The Boot class implements `Bootable` and `Hook`. On boot, it attaches `Logger::log()` as an additional sink to the core error handler. The sink covers unhandled exceptions after extension initialisation; primary file logging remains active independently. The `before()` hook triggers a daily purge via `Cache::once()`.
 

@@ -9,7 +9,6 @@ use core\db\Db;
 use core\log\NativeLog;
 use core\log\Secrets;
 use core\log\SensitiveKeys;
-use core\Request;
 use Throwable;
 
 final class Logger
@@ -34,7 +33,7 @@ final class Logger
                 'trace' => $config->storeTrace
                     ? self::truncate($secrets?->strip($e->getTraceAsString()) ?? Secrets::UNCOLLECTED, 16_777_215)
                     : '',
-                'url' => self::truncate(self::scrubUrl(Request::uri(), self::redactKeys($config)), 2048),
+                'url' => self::truncate(self::scrubUrl(self::requestUri(), self::redactKeys($config)), 2048),
             ]);
         } catch (Throwable $sinkFailure) {
             self::report($sinkFailure);
@@ -80,6 +79,18 @@ final class Logger
         }
 
         return array_values(array_unique([...$shared, ...$config->redactKeys]));
+    }
+
+    /**
+     * Read from the server, as the error handler does: the request facade is never set up in a CLI
+     * script or cron job, and its row is stored without a URL rather than not at all.
+     */
+    private static function requestUri(): string
+    {
+        /** @var mixed $uri */
+        $uri = $_SERVER['REQUEST_URI'] ?? null;
+
+        return is_string($uri) ? $uri : '';
     }
 
     /**

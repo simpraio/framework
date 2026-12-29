@@ -19,6 +19,7 @@ require_once $core . '/config/RedactsSecrets.php';
 require_once $core . '/config/dto/Project.php';
 require_once $core . '/config/dto/Route.php';
 require_once $core . '/config/dto/Language.php';
+require_once $core . '/config/dto/DatabaseSsl.php';
 require_once $core . '/config/dto/Database.php';
 require_once $core . '/config/dto/Session.php';
 require_once $core . '/config/dto/Log.php';
@@ -31,6 +32,10 @@ require_once $core . '/extension/Contributor.php';
 require_once $core . '/extension/Loader.php';
 
 require_once $core . '/http/HttpException.php';
+require_once $core . '/http/HeaderField.php';
+require_once $core . '/http/Url.php';
+require_once $core . '/http/AbsoluteUrl.php';
+require_once $core . '/http/CookieRules.php';
 require_once $core . '/http/RequestPayload.php';
 require_once $core . '/http/Request.php';
 require_once $core . '/http/Response.php';
@@ -47,6 +52,9 @@ require_once $core . '/cache/Optional.php';
 
 require_once $core . '/log/Writer.php';
 require_once $core . '/session/Store.php';
+require_once $core . '/db/Connector.php';
+require_once $core . '/db/TransactionState.php';
+require_once $core . '/db/LockState.php';
 require_once $core . '/db/Connection.php';
 require_once $core . '/db/Db.php';
 

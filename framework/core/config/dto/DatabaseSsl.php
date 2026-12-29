@@ -7,9 +7,6 @@ namespace core\config\dto;
 use core\config\Cast;
 use RuntimeException;
 
-/**
- * TLS is requested when a CA or client certificate/key pair is configured.
- */
 final readonly class DatabaseSsl
 {
     public function __construct(

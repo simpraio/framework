@@ -10,8 +10,8 @@ use extensions\oidc_login\LoginException;
 use extensions\oidc_login\microsoft\groups\Policy;
 use extensions\oidc_login\oidc\Registration as OidcRegistration;
 use extensions\oidc_login\Provider;
-use InvalidArgumentException;
 use JsonSerializable;
+use RuntimeException;
 use SensitiveParameter;
 use UnexpectedValueException;
 
@@ -55,10 +55,10 @@ final readonly class Registration implements OidcRegistration, JsonSerializable
         $tenant = Rules::tenant($raw['tenant'] ?? null, $enabled);
 
         if ($enabled && $clientId === '') {
-            throw new InvalidArgumentException('extensions.oidc-login.microsoft requires client_id when enabled.');
+            throw new RuntimeException('extensions.oidc-login.microsoft requires client_id when enabled.');
         }
         if ($enabled && $credential !== ClientCredential::Certificate && $clientSecret === '') {
-            throw new InvalidArgumentException(
+            throw new RuntimeException(
                 "extensions.oidc-login.microsoft.client_credential is 'secret' (the default) but client_secret is empty;"
                 . " set client_credential to 'certificate' to use client_certificate and client_private_key."
             );
@@ -107,12 +107,12 @@ final readonly class Registration implements OidcRegistration, JsonSerializable
     {
         $requirement = ClientAssertion::missingRequirement();
         if ($requirement !== null) {
-            throw new InvalidArgumentException(
+            throw new RuntimeException(
                 "extensions.oidc-login.microsoft.client_credential 'certificate' requires {$requirement} or later for PS256 signing."
             );
         }
         if (!self::isAbsolutePath($certificate) || !self::isAbsolutePath($privateKey)) {
-            throw new InvalidArgumentException(
+            throw new RuntimeException(
                 "extensions.oidc-login.microsoft.client_credential is 'certificate': client_certificate and"
                 . ' client_private_key must both be absolute file paths.'
             );
@@ -120,7 +120,7 @@ final readonly class Registration implements OidcRegistration, JsonSerializable
         // The assertion's audience is the tenant's own token endpoint; Microsoft documents it only
         // for a directory ID, never for the common/organizations/consumers aliases.
         if (!Guid::isValid($tenant)) {
-            throw new InvalidArgumentException(
+            throw new RuntimeException(
                 "extensions.oidc-login.microsoft.client_credential 'certificate' requires tenant to be a directory GUID."
             );
         }

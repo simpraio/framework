@@ -15,18 +15,29 @@ final readonly class Aliases
         private RouteConfig $config,
     ) {}
 
-    /** Public canonical URI, or null if no alias; prefixed by the language only where the router reads one. */
+    /** The page's alias as a public URI, or null without one the router reads back in the page's language. */
     public static function uri(Route $route): ?string
     {
-        $path = new self(Config::route())->path($route);
+        $aliases = new self(Config::route());
+        $path = $aliases->path($route);
         if ($path === null) {
             return null;
         }
+        $segments = explode('/', $path);
+        $prefix = CanonicalPath::prefix($route, $segments);
+        $languages = Config::language()->available;
+        // An unlisted language cannot prefix an alias that the router would read in another language.
+        if ($prefix === '' && in_array($segments[0], $languages, strict: true)) {
+            $path = $aliases->findPath($route, $languages);
+        }
 
-        $prefixed = $route->language !== ''
-            && in_array(needle: $route->language, haystack: Config::language()->available, strict: true);
+        return $path === null ? null : $prefix . '/' . $path;
+    }
 
-        return '/' . ($prefixed ? $route->language . '/' : '') . $path;
+    /** The one path a page is published under: its alias, else the shortest path the router maps to it. */
+    public static function canonical(Route $route): string
+    {
+        return self::uri($route) ?? CanonicalPath::of($route);
     }
 
     /** @param list<string> $segments */
@@ -48,16 +59,24 @@ final readonly class Aliases
         );
     }
 
+    /** The alias path of a route, or null: an alias maps a page without an id, so a route with one has none. */
     public function path(Route $route): ?string
     {
-        if (!$this->config->aliasesEnabled) {
+        return $this->findPath($route, []);
+    }
+
+    /** @param list<string> $reservedPrefixes */
+    private function findPath(Route $route, array $reservedPrefixes): ?string
+    {
+        if (!$this->config->aliasesEnabled || $route->id !== null) {
             return null;
         }
 
         $pathId = $route->pathId();
         $path = array_find_key(
             $this->map($route->language),
-            static fn($target) => $target['module'] . '/' . $target['controller'] === $pathId
+            static fn($target, $alias): bool => $target['module'] . '/' . $target['controller'] === $pathId
+                && !in_array(explode('/', (string)$alias, limit: 2)[0], $reservedPrefixes, strict: true),
         );
 
         // An all-digit path such as 2024 is an integer key in the map.

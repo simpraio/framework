@@ -46,10 +46,7 @@ final class Apcu
         return $this->enabled() && apcu_add($this->keyspace . $key, $value, $ttl) === true;
     }
 
-    /**
-     * Atomically increment a counter. Creates the key with $step and $ttl if it does not exist;
-     * a live key keeps its original TTL. Returns false when APCu is unavailable.
-     */
+    /** The TTL applies only when this call creates the key: a live counter keeps its own. */
     public function inc(string $key, int $step = 1, int $ttl = 0): int|false
     {
         if (!$this->enabled()) {
@@ -79,13 +76,9 @@ final class Apcu
         apcu_delete(new APCUIterator('#^' . preg_quote($this->keyspace . $prefix, delimiter: '#') . '#'));
     }
 
+    /** Only Cache::once() calls this, and only once it has found APCu enabled. */
     public function once(string $key, callable $callback, int $ttl, float $waitSeconds = 0.0): bool
     {
-        if (!$this->enabled()) {
-            $callback();
-            return true;
-        }
-
         $deadline = microtime(true) + max(0.0, $waitSeconds);
 
         do {

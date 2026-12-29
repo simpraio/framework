@@ -22,7 +22,7 @@ final readonly class Config
     {
         return new self(
             enabled: Cast::bool($raw['enabled'] ?? null, 'extensions.registry.enabled', false),
-            cacheTtl: max(0, Cast::int($raw['cache_ttl'] ?? null, 'extensions.registry.cache_ttl', 60)),
+            cacheTtl: Cast::atLeast($raw['cache_ttl'] ?? null, 'extensions.registry.cache_ttl', minimum: 0, default: 60),
         );
     }
 

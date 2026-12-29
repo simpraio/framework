@@ -51,18 +51,16 @@ final class Auth
 
         $user = State::sessionPayload($user, $passwordHash);
 
-        $sessionKey = $config->sessionKey;
-
-        Session::rotate();
-        Session::set($sessionKey, $user);
-        User::set($user);
-
+        // Bookkeeping first: if it throws, the error page must not leave the visitor signed in.
         RateLimit::succeeded($subject);
-
         Db::execute(
             'UPDATE `auth_user` SET `last_login_at` = UTC_TIMESTAMP(6) WHERE `user_id` = :user_id',
             ['user_id' => (int)$user['user_id']],
         );
+
+        Session::rotate();
+        Session::set($config->sessionKey, $user);
+        User::set($user);
 
         return true;
     }
@@ -122,11 +120,10 @@ final class Auth
     public static function logout(?string $route = null): Response
     {
         $config = Config::enabled();
+        $path = $route !== null ? Config::redirectPath($route) : $config->logoutRedirect;
 
         Session::destroy();
         User::setGuest();
-
-        $path = $route !== null ? Config::redirectPath($route) : $config->logoutRedirect;
 
         return Response::redirect($path)->header('Cache-Control', 'no-store');
     }

@@ -20,4 +20,10 @@ final class HeaderField
     {
         return preg_match('/[\r\n\0]/', $value) !== 1;
     }
+
+    /** The media type of a Content-Type value, lower-cased: it is case-insensitive and ends at its parameters. */
+    public static function mediaType(?string $value): string
+    {
+        return strtolower(trim(explode(';', $value ?? '', limit: 2)[0]));
+    }
 }

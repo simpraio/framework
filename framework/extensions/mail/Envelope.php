@@ -67,12 +67,6 @@ final readonly class Envelope
         return $this->recipientsLine;
     }
 
-    /** @return array<string, string> */
-    public function headers(): array
-    {
-        return $this->headers;
-    }
-
     /** @param list<string> $except header names to omit, compared case-insensitively */
     public function headersBlock(array $except = []): string
     {

@@ -9,7 +9,7 @@ return [
     'extensions' => [
         'registry' => [
             'enabled'   => false,
-            'cache_ttl' => 60,   // seconds to cache values in APCu
+            'cache_ttl' => 60,   // seconds to cache values in APCu; 0 never expires, negative is refused
         ],
     ],
 ];
@@ -30,6 +30,7 @@ Two facades are available depending on the type of data:
 | `Registry::group($group, $language)` | `array` | Returns all key-value pairs for a group and language as an associative array. |
 | `Settings::get($key, $default)` | `?string` | Returns a single value from the reserved `system` group (language-agnostic). Use for global settings like site name or feature flags. |
 | `Settings::all()` | `array` | Returns all key-value pairs in the system group. |
+| `Store::clear($group, $language)` | `void` | Drops the cached copy of one group in one language, so an edit to its rows shows on the next read. APCu belongs to the PHP process pool: call it from a web request, as a command-line script clears only its own copy. |
 
 ## Schema
 

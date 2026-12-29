@@ -18,11 +18,9 @@ final class SensitiveKeys
 
     private const array DEFAULT_KEYS = ['crypt_key'];
 
-    private const array SECRET_SUFFIXES = [
-        'password', 'passwords', 'passwd', 'pwd', 'authpw', 'passphrase', 'secret', 'secrets', 'token', 'tokens',
-        'credentials', 'authorization', 'cookie', 'cookies', 'apikey', 'privatekey', 'privatekeypem',
-        'accesskey', 'secretkey', 'signingkey', 'hmackey', 'masterkey', 'encryptionkey',
-    ];
+    /** What a normalized secret name ends in. */
+    private const string SECRET_SUFFIX = '/(?:passwords?|passwd|pwd|authpw|passphrase|secrets?|tokens?|credentials'
+        . '|authorization|cookies?|apikey|privatekey(?:pem)?|(?:access|secret|signing|hmac|master|encryption)key)$/D';
 
     /**
      * @param list<string> $configured
@@ -43,16 +41,9 @@ final class SensitiveKeys
     public static function matches(string $key, array $index): bool
     {
         $normalized = self::normalize($key);
-        if (array_key_exists($normalized, $index)) {
-            return true;
-        }
-        foreach (self::SECRET_SUFFIXES as $suffix) {
-            if (str_ends_with($normalized, $suffix)) {
-                return true;
-            }
-        }
 
-        return false;
+        // A failed match counts as a secret.
+        return array_key_exists($normalized, $index) || preg_match(self::SECRET_SUFFIX, $normalized) !== 0;
     }
 
     /**

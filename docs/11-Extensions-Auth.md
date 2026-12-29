@@ -9,13 +9,13 @@ return [
     'extensions' => [
         'auth' => [
             'enabled'               => false,
-            'session_key'           => 'user.data',    // session key where user data is stored; must not be empty
+            'session_key'           => 'user.data',    // session key where user data is stored; not empty, nor `_csrf_token`, `__flash_errors` or `__flash_input`
             'guest_group'           => 'guest',        // group name for unauthenticated users
             'logout_redirect'       => '',             // path to redirect after logout
-            'login_attempts'        => 5,             // max attempts per account and address before lockout
-            'login_attempts_window' => 900,           // lockout window in seconds (15 min)
-            'revalidate_interval'   => 60,            // minimum seconds between request-driven DB checks
-            'default_policy'        => 'deny',        // 'allow' or 'deny' for uncontrolled routes
+            'login_attempts'        => 5,             // max attempts per account and address before lockout; at least 1
+            'login_attempts_window' => 900,           // lockout window in seconds (15 min); at least 1
+            'revalidate_interval'   => 60,            // minimum seconds between request-driven DB checks; negative is refused
+            'default_policy'        => 'deny',        // 'allow' or 'deny' for uncontrolled routes; anything else is refused
             'guest_route'           => 'login',       // redirect guests here when access is denied
             'denied_redirect'       => '',             // redirect authenticated but unauthorised users
             'return_param'          => 'return',      // carries the asked-for page to guest_route; '' disables
@@ -86,7 +86,8 @@ The `auth_group`, `auth_user`, and `auth_access` database tables are required on
 With `default_policy => 'deny'` the sign-in route needs an `allow` row of its own: it is
 uncontrolled until one exists, so a guest redirected to `guest_route` is refused there as well
 and redirected to it again, in a loop. The sign-out route needs one too, or a signed-in user is
-refused it. For the example in `tools/examples/auth/`, where `guest_route` is `login`:
+refused it. A `denied_redirect` page loops the same way for a signed-in user its rules refuse, so allow
+it to every group that can be denied anything. For the example in `tools/examples/auth/`, where `guest_route` is `login`:
 
 ```sql
 INSERT INTO auth_access (path_id, block, user_id, group_id, policy) VALUES
@@ -102,7 +103,7 @@ upgrading from v4 must convert existing values as described in [UPGRADING.md](..
 
 The next request that reads auth state after `revalidate_interval` has elapsed since the last check revalidates the session against `auth_user`. The default interval is 60 seconds; there is no background timer. An inactive session is not checked until it is used again. Setting the interval to `0` checks on every request that reads auth state. Revalidation destroys the session unless the account is still `active` and still holds the credential it logged in with. Practical consequences:
 
-- Changing or resetting a password revokes sessions carrying the previous credential fingerprint at their next revalidation, including the session that made the change. Sessions created before this feature existed are adopted on first revalidation; if a password is changed before such a legacy session is adopted, there is no old fingerprint to compare.
+- Changing or resetting a password revokes sessions carrying the previous credential fingerprint at their next revalidation, including the session that made the change. A session without a fingerprint is signed out at its next revalidation, not adopted.
 - Setting `status` to `disabled` or `deleted` ends the user's existing sessions at their next revalidation, not just future logins.
 - A group change takes effect at the next revalidation; the user does not have to log out and back in.
 
@@ -110,18 +111,19 @@ Login upgrades bcrypt hashes whose cost is below PHP's default, preserving highe
 
 This immediate race check applies only when rehashing. Without a rehash, a password reset between reading the credential and issuing the session is detected through the fingerprint at the next revalidation, not immediately. The interval is therefore not an unconditional wall-clock revocation deadline.
 
-Logins are throttled on two counters, both keyed on the request's source address: `login_attempts` attempts for one account from one address, and four times that for the address as a whole. Every attempt is counted before its password is checked, and no attempt that reaches the account counter answers faster than a check against a missing account does - a refused one, one against an account whose stored hash is cheaper than the default bcrypt cost, and one against an unusable stored value are all brought up to that time - so a quick answer shows neither that an account exists nor that it holds a cheap hash. Refusals that come before the account is looked up - an empty password, one with a NUL byte, an address over its limit - answer at once, the same whichever account was named. A bcrypt hash costlier than the default, or another algorithm such as Argon2, answers in its own time, which a miss cannot imitate; keep stored hashes at the default cost if that matters. Counting comes first so a burst of concurrent attempts cannot all get past a limit none of them has counted yet; a successful one clears the account's count and hands its own count on the address back, so the address's budget is spent only by failures. The account counter follows the account, not the spelling - `admin`, `Admin` and `admin ` match one row and share one counter - and a name that matches no account is counted lower-cased, without trailing spaces. Nothing is counted per username alone, so a third party cannot lock an account out by failing logins against it from elsewhere. The address is `REMOTE_ADDR`, never a forwarded-for header, so it cannot be spoofed from outside - but that also means a deployment where PHP sees a proxy instead of the client shares one address counter across all users, and the address must be corrected at the front end for the limiter to distinguish them.
+Logins are throttled on two counters, both keyed on the request's source address: `login_attempts` attempts for one account from one address, and four times that for the address as a whole, each within `login_attempts_window` seconds. A window under one second is refused when the config loads, as `extensions.ratelimit.window` is: there is no setting for a lockout that never expires. Every attempt is counted before its password is checked, and no attempt that reaches the account counter answers faster than a check against a missing account does - a refused one, one against an account whose stored hash is cheaper than the default bcrypt cost, and one against an unusable stored value are all brought up to that time - so a quick answer shows neither that an account exists nor that it holds a cheap hash. Refusals that come before the account is looked up - an empty password, one with a NUL byte, an address over its limit - answer at once, the same whichever account was named. A bcrypt hash costlier than the default, or another algorithm such as Argon2, answers in its own time, which a miss cannot imitate; keep stored hashes at the default cost if that matters. Counting comes first so a burst of concurrent attempts cannot all get past a limit none of them has counted yet; a successful one clears the account's count and hands its own count on the address back, so the address's budget is spent only by failures. The account counter follows the account, not the spelling - `admin`, `Admin` and `admin ` match one row and share one counter - and a name that matches no account is counted lower-cased, without trailing spaces. Nothing is counted per username alone, so a third party cannot lock an account out by failing logins against it from elsewhere. The address is `REMOTE_ADDR`, never a forwarded-for header, so it cannot be spoofed from outside - but that also means a deployment where PHP sees a proxy instead of the client shares one address counter across all users, and the address must be corrected at the front end for the limiter to distinguish them. The full address is the key, IPv6 included: a client holding a /64 can switch to a fresh address per attempt and start each one with an unspent address budget, and with it a fresh account-and-address counter, so over IPv6 these counters slow an ordinary client but do not cap a determined one. Strong passwords remain the defence; a front-end limit per /64 adds the cap (see [Rate limiting](20-Extensions-Ratelimit.md)).
 
 Counters live in APCu when available, otherwise in locked files under the system temp directory. Both are host-local, so behind several front-ends each one throttles independently. A successful login hands its attempt back to the address counter; one that starts in one window and finishes in the next hands it back to the new window instead, so a window can admit up to the previous window's successful logins beyond its cap. The per-account counter is unaffected, and the rate over time stays within the cap.
 
-The fallback directory is `simpra-auth-rl` in PHP's temp directory, created private to the account PHP runs as. Login throttling checks it even with APCu enabled. Another account controlling it could reset or plant counters: on POSIX, a link, group/other-writable directory, or foreign owner where ownership checks are available makes login checks fail with `AUTH_RATE_LIMIT_DIRECTORY_NOT_PRIVATE`. Windows skips these checks; the deployment must configure restrictive ACLs.
+The fallback directory is `simpra-auth-rl-<uid>` in PHP's temp directory (`simpra-auth-rl` on Windows), created private to the account PHP runs as; sites running as different accounts can share a temp directory. Login throttling checks it even with APCu enabled. Another account controlling it could reset or plant counters: on POSIX, a link, group/other-writable directory, or foreign owner where ownership checks are available makes login checks fail with `AUTH_RATE_LIMIT_DIRECTORY_NOT_PRIVATE`. Windows skips these checks; the deployment must configure restrictive ACLs.
 
 ### Counter Retention
 
 Prefer APCu for unattended production throttling. Fallback files expire logically but remain on
 disk; monitor the PHP temporary directory's disk space and inode usage. The maintenance tool is
 `tools/prune-auth-counters.php` in the framework; a vendored project does not carry `tools/`, so
-copy that one file to the host. Run it as the application service user to inspect expired files:
+copy that one file to the host. Run it as the application service user, whose own directory is the one it scans, to inspect expired
+files:
 
 ```sh
 php tools/prune-auth-counters.php
@@ -145,7 +147,7 @@ may still hold a handle to an unlinked file and lose a newly recorded failed att
 
 | Call | Returns | Description |
 | --- | --- | --- |
-| `Auth::login($username, $password)` | `bool` | Validates credentials and rotates the session on success (`Session::rotate()`: new ID, CSRF token dropped). Returns `false` on bad credentials, lockout, a disabled account, or a password reset that lands while it rehashes the stored password; another login's rehash of the same password does not refuse it. Every attempt counts toward throttling until one succeeds. |
+| `Auth::login($username, $password)` | `bool` | Validates credentials and rotates the session on success (`Session::rotate()`: new ID, CSRF token dropped). Returns `false` on bad credentials, lockout, a disabled account, or a password reset that lands while it rehashes the stored password; another login's rehash of the same password does not refuse it. Every attempt counts toward throttling; a success clears the account's count and hands its own count on the address back. |
 | `Auth::logout(?string $route = null)` | `Response` | Destroys the session and redirects to `logout_redirect`, or to `$route` when provided. |
 | `User::current()` | `object` | Returns the current session user object, or a guest object with `user_id = 0`. |
 | `User::isAuthenticated()` | `bool` | Returns `true` when a user is logged in (user_id > 0). |

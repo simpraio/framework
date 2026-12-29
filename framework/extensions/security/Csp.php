@@ -6,12 +6,12 @@ namespace extensions\security;
 
 final class Csp
 {
-    public const string NONCE = '_csp_nonce';
+    private const string NONCE = '_csp_nonce';
     public const string NONCE_PLACEHOLDER = '{' . self::NONCE . '}';
 
     private static ?string $nonce = null;
 
-    public static function nonce(): string
+    private static function nonce(): string
     {
         return self::$nonce ??= bin2hex(random_bytes(16));
     }

@@ -9,7 +9,7 @@ final class Request
     private string $rawBody {
         get => $this->rawBody ??= (string)file_get_contents('php://input');
     }
-    /** @var array<string, mixed> */
+    /** @var array<array-key, mixed> */
     private array $jsonCache;
     private bool $jsonParsed = false;
     /** The methods the framework handles, inbound and in the HTTP client. */
@@ -20,10 +20,10 @@ final class Request
     ];
 
     /**
-     * @param array<string, mixed> $query
-     * @param array<string, mixed> $post
-     * @param array<string, mixed> $cookies
-     * @param array<string, mixed> $files
+     * @param array<array-key, mixed> $query
+     * @param array<array-key, mixed> $post
+     * @param array<array-key, mixed> $cookies
+     * @param array<array-key, mixed> $files
      * @param array<string, mixed> $server
      * @param string|null $rawBody null reads php://input on first use
      */
@@ -42,13 +42,14 @@ final class Request
 
     public static function capture(): self
     {
-        /** @var array<string, mixed> $get */
+        // A numeric name such as ?0=x arrives as an int key.
+        /** @var array<array-key, mixed> $get */
         $get = $_GET;
-        /** @var array<string, mixed> $post */
+        /** @var array<array-key, mixed> $post */
         $post = $_POST;
-        /** @var array<string, mixed> $cookies */
+        /** @var array<array-key, mixed> $cookies */
         $cookies = $_COOKIE;
-        /** @var array<string, mixed> $files */
+        /** @var array<array-key, mixed> $files */
         $files = $_FILES;
         /** @var array<string, mixed> $server */
         $server = $_SERVER;
@@ -64,7 +65,7 @@ final class Request
         );
     }
 
-    /** @param array<string, mixed> $arr */
+    /** @param array<array-key, mixed> $arr */
     private function getString(array $arr, string $key, ?string $default = null): ?string
     {
         /** @var mixed $value */
@@ -117,7 +118,7 @@ final class Request
         return $this->getString($this->post, $key) ?? $this->getString($this->query, $key, $default);
     }
 
-    /** @return array<string, mixed> */
+    /** @return array<array-key, mixed> */
     public function all(): array
     {
         return $this->post + $this->query;
@@ -162,7 +163,7 @@ final class Request
         return RequestPayload::isJson($this->header('Content-Type'));
     }
 
-    /** @return array<string, mixed> */
+    /** @return array<array-key, mixed> */
     public function json(): array
     {
         if ($this->jsonParsed) {

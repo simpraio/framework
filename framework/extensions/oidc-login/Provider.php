@@ -10,6 +10,7 @@ use extensions\oidc_login\google\Registration as GoogleRegistration;
 use extensions\oidc_login\microsoft\Registration as MicrosoftRegistration;
 use extensions\oidc_login\oidc\Registration;
 use InvalidArgumentException;
+use RuntimeException;
 
 final readonly class Provider
 {
@@ -41,9 +42,16 @@ final readonly class Provider
         $prefix = 'extensions.oidc-login.' . $name . '.';
         $enabled = Cast::bool($raw['enabled'] ?? null, $prefix . 'enabled', false);
         $key = Cast::trimmedString($raw['session_key'] ?? null, $prefix . 'session_key', $name . '.user');
+        if ($key === '') {
+            throw new RuntimeException("Config: '{$prefix}session_key' must not be blank; leave it out for '{$name}.user'.");
+        }
+        $clockSkew = Cast::atLeast($raw['clock_skew'] ?? null, $prefix . 'clock_skew', minimum: 0, default: 60);
+        if ($clockSkew > 300) {
+            throw new RuntimeException("Config: '{$prefix}clock_skew' must be at most 300, got {$clockSkew}");
+        }
         $maxAge = Cast::int($raw['session_max_age'] ?? null, $prefix . 'session_max_age', 28_800);
         if ($maxAge < 0) {
-            throw new InvalidArgumentException($prefix . 'session_max_age must be 0 or a number of seconds.');
+            throw new RuntimeException($prefix . 'session_max_age must be 0 or a number of seconds.');
         }
 
         return new self(
@@ -52,11 +60,11 @@ final readonly class Provider
             registration: $name === 'microsoft'
                 ? MicrosoftRegistration::fromArray($raw, $enabled)
                 : GoogleRegistration::fromArray($raw, $enabled),
-            sessionKey: $key === '' ? $name . '.user' : $key,
-            successRedirect: self::path($raw['success_redirect'] ?? null, $prefix . 'success_redirect'),
-            failureRedirect: self::path($raw['failure_redirect'] ?? null, $prefix . 'failure_redirect'),
-            clockSkew: min(300, max(0, Cast::int($raw['clock_skew'] ?? null, $prefix . 'clock_skew', 60))),
-            flowTtl: max(30, Cast::int($raw['flow_ttl'] ?? null, $prefix . 'flow_ttl', 600)),
+            sessionKey: $key,
+            successRedirect: Cast::path($raw['success_redirect'] ?? null, $prefix . 'success_redirect'),
+            failureRedirect: Cast::path($raw['failure_redirect'] ?? null, $prefix . 'failure_redirect'),
+            clockSkew: $clockSkew,
+            flowTtl: Cast::atLeast($raw['flow_ttl'] ?? null, $prefix . 'flow_ttl', minimum: 30, default: 600),
             sessionMaxAge: $maxAge,
         );
     }
@@ -85,23 +93,18 @@ final readonly class Provider
 
         $url = Url::parse($uri);
         if ($url === null) {
-            throw new InvalidArgumentException(
+            throw new RuntimeException(
                 'extensions.oidc-login.' . $provider . '.redirect_uri must be an absolute http(s) URL, without credentials, spaces or backslashes.'
             );
         }
         if ($url->fragment !== null) {
-            throw new InvalidArgumentException('extensions.oidc-login.' . $provider . '.redirect_uri must not contain a fragment.');
+            throw new RuntimeException('extensions.oidc-login.' . $provider . '.redirect_uri must not contain a fragment.');
         }
         // An IPv6 literal keeps its brackets: `[::1]`, not `::1`.
         if ($url->scheme !== 'https' && !in_array(trim($url->host, characters: '[]'), ['localhost', '127.0.0.1', '::1'], strict: true)) {
-            throw new InvalidArgumentException('extensions.oidc-login.' . $provider . '.redirect_uri must use https outside localhost.');
+            throw new RuntimeException('extensions.oidc-login.' . $provider . '.redirect_uri must use https outside localhost.');
         }
 
         return $uri;
-    }
-
-    private static function path(mixed $value, string $key): string
-    {
-        return Url::configuredPath(Cast::string($value, $key), 'INVALID_OIDC_LOGIN_REDIRECT_PATH');
     }
 }

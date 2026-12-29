@@ -48,6 +48,8 @@ return [
 
 Vendor and enable `http-client` too. Merge its allowlist with existing entries; add `graph.microsoft.com` when using Microsoft group fallback. The browser visits Google's `accounts.google.com`; PHP only calls `oauth2.googleapis.com`. Both providers refuse redemption if TLS verification is disabled, even when the HTTP client's insecure-TLS override was acknowledged.
 
+Keep `session.same_site` at `Lax`, the default. With `Strict` the browser withholds the session cookie when the provider sends the visitor back, so every sign-in fails with `MS_LOGIN_NO_FLOW` or `GOOGLE_LOGIN_NO_FLOW`.
+
 Register the exact callback URI with each provider. For Google, create a **Web application** OAuth client and configure its audience/consent screen; see [Google's setup guide](https://developers.google.com/identity/protocols/oauth2/web-server). For Microsoft, register a Web redirect URI on the Entra application and select the intended supported account types.
 
 ### Shared Provider Settings
@@ -58,11 +60,11 @@ These keys live inside each provider's section, not at the extension root:
 | --- | --- | --- |
 | `enabled` | `false` | Enable this provider independently. The root `enabled` must also be true; while it is false every provider is off and its credentials are not checked, so a local file can switch the extension off with the root key alone. |
 | `client_id`, `client_secret` | Empty | Required when enabled; for Microsoft, `client_secret` is required only while `client_credential` is `secret` (see below). Secrets are redacted from registration dumps and JSON. |
-| `redirect_uri` | Empty | Required when enabled. Every non-empty value is validated, even for a disabled provider: absolute HTTPS, except loopback HTTP; an ASCII host (punycode for international names); no userinfo, fragment, whitespace or backslashes. Never derived from request headers. |
-| `session_key` | `microsoft.user` / `google.user` | Identity key; pending flows use `<session_key>.flow`. Enabled providers' keys must not overlap, including flow keys. Do not reuse local `auth` keys. |
+| `redirect_uri` | Empty | Required when enabled. Every non-empty value is validated when the provider configuration is built, even for a disabled provider: absolute HTTPS, except loopback HTTP; an ASCII host (punycode for international names); no userinfo, fragment, whitespace or backslashes. An explicit root `enabled => false` skips that build during extension loading, but a direct config or facade call still validates it. Never derived from request headers. |
+| `session_key` | `microsoft.user` / `google.user` | Identity key; pending flows use `<session_key>.flow`. Enabled providers' keys must not overlap, including flow keys, nor be the framework's own `_csrf_token`, `__flash_errors` or `__flash_input`; a blank key is refused. Do not reuse local `auth` keys. |
 | `success_redirect`, `failure_redirect` | `/` | Local paths: `/account` stays exact; `account` becomes `/account/`. |
-| `clock_skew` | `60` | Token-clock tolerance in seconds, clamped to 0-300. |
-| `flow_ttl` | `600` | Unfinished sign-in lifetime in seconds, minimum 30; at most five attempts per provider. |
+| `clock_skew` | `60` | Token-clock tolerance in seconds, 0 to 300; outside that is a config error. |
+| `flow_ttl` | `600` | Unfinished sign-in lifetime in seconds, at least 30, below that a config error; at most five attempts per provider. |
 | `session_max_age` | `28800` | Seconds a completed sign-in lasts. The provider is not asked again after sign-in, so an account disabled there, or removed from a required group, stays signed in here until this age; then the identity is dropped and the user signs in again, usually without a prompt while the provider session lasts. A sign-in without `authenticated_at`, or stamped more than `clock_skew` seconds ahead of the server clock, counts as expired. `0` keeps it for the life of the session; a negative value is a config error. |
 
 ### Microsoft Settings
@@ -189,7 +191,7 @@ All calls select `'google'` or `'microsoft'` explicitly:
 | --- | --- |
 | `Login::start($provider, $returnTo = null)` | Create state, nonce and S256 PKCE, keep a local return target if given, and redirect to the provider. |
 | `Login::callback($provider, $request, $onFailure = null)` | Validate the flow and provider policy, rotate the session, store identity and redirect. |
-| `Login::logout($provider, $route = null, destroySession: false)` | Clear only this provider's identity/flows and rotate the session. Full destruction is explicit. |
+| `Login::logout($provider, $route = null, destroySession: false)` | Clear only this provider's identity/flows and issue a new session ID, then redirect to `$route`, or to the provider's `success_redirect` when it is `null`. Full destruction is explicit. |
 | `User::isAuthenticated($provider)`, `isGuest($provider)` | Identity checks; anonymous reads keep sessions lazy. |
 | `User::id($provider)` | Microsoft directory object ID (`oid`) or Google subject (`sub`). |
 | `User::subject($provider)` | The OIDC `sub` claim, preserving case. |
@@ -267,12 +269,12 @@ Provider policies are checked at sign-in, not continuously. Invalidate existing 
 - ID tokens are accepted only from the fixed provider token endpoints over authenticated, verified TLS. Token and Graph requests refuse redirects and require HTTPS, even if a caller asks the HTTP client to follow redirects. This backchannel-only flow relies on that transport for token origin; it does not verify JWT signatures. See [OIDC Core 3.1.3.7](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation). Never use these internal parsers for browser-submitted tokens; those require signature/JWKS validation.
 - Issuer checks remain provider-specific, with Microsoft's tenant/group checks and Google's domain checks preserved. Audience and nonce are one shared rule for both: `aud` must be the client ID alone, `azp` must be the client ID too when present, and the nonce must match the one this sign-in created. The `exp`/`iat`/`nbf` window is one shared rule for both: `exp` and `iat` are required, time claims must be finite JSON numbers, fractional seconds are preserved, and `clock_skew` widens the window at both ends.
 - Successful callbacks rotate the session ID and clear `_csrf_token`. Failed account switching preserves the previous identity; a failure redirect does not mean the browser is now signed out.
-- Expected callback failures redirect locally. The optional observer receives a `LoginException` with a stable `reason`; raw provider responses and transport exception details are not forwarded. Observer failures do not replace the redirect. Programming `Error`s propagate; disabled/invalid configuration fails at configuration access.
+- Expected callback failures redirect locally. The optional observer receives a `LoginException` with a stable `reason`; raw provider responses and transport exception details are not forwarded, and `getPrevious()` is null. A failed connection to the provider says only which kind it was, in the message after the reason: the HTTP client's own fixed message (`(HTTP client egress blocked)`) or the cURL error number (`(cURL error 60)` for an untrusted certificate, `6` DNS, `7` connect, `28` timeout), never cURL's own text, which names hosts, addresses and certificates. Observer failures do not replace the redirect. Programming `Error`s propagate; disabled/invalid configuration fails at configuration access.
 
 Common failure suffixes are `NO_FLOW`, `STATE_MISMATCH`, `FLOW_EXPIRED`, `PROVIDER_ERROR`, `NO_CODE`, `HTTP_UNAVAILABLE`, `TOKEN_REQUEST_FAILED`, `TOKEN_INVALID`, `NONCE_MISMATCH`, `TOKEN_EXPIRED`, prefixed by `MS_LOGIN_` or `GOOGLE_LOGIN_`. Microsoft additionally uses `TENANT_MISMATCH`, `GROUPS_UNAVAILABLE`, `GROUP_DENIED`, `CLIENT_CREDENTIAL_UNAVAILABLE`; Google uses `DOMAIN_DENIED`. The root disable code is `OIDC_LOGIN_DISABLED`, and selecting a disabled provider raises `OIDC_LOGIN_PROVIDER_DISABLED`.
 
 ## Installing
 
-Vendor `extensions/oidc-login/` and `config/oidc-login.php` alongside `http-client`, then remove the generated `config.php` and `extensions.php` from the configured bundle directory (default `cache/`) and warm the application to rebuild them. `tools/clear-cache.php` clears derived cache keys, not those files; apply your normal PHP-FPM/OPcache invalidation too.
+Vendor `extensions/oidc-login/` and `config/oidc-login.php` alongside `http-client`, then remove the generated `config.php` and `extensions.php` from the configured bundle directory (default `cache/`) and warm the application to rebuild them. Then reload PHP-FPM (or Apache with mod_php) so APCu and OPcache drop the old values; reloading does not remove those files.
 
 The implementation shares protocol mechanics but retains explicit Microsoft and Google validation; no provider registry, arbitrary issuer configuration or core changes were added.

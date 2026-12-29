@@ -7,7 +7,6 @@ namespace extensions\seo;
 use core\config\Config as CoreConfig;
 use core\extension\Boot as ExtensionBoot;
 use core\extension\Contributor;
-use core\Request;
 use core\http\Aliases;
 use core\http\Route;
 
@@ -23,9 +22,10 @@ final class Boot extends ExtensionBoot implements Contributor
         $seo = Store::page($route);
         $project = CoreConfig::project();
 
-        $canonicalUrl = $seo['canonical_url'] !== ''
+        // A row is keyed without the id, so its canonical names the page itself, never each item under it.
+        $canonicalUrl = $seo['canonical_url'] !== '' && $route->id === null
             ? $seo['canonical_url']
-            : rtrim($project->url, characters: '/') . (Aliases::uri($route) ?? Request::path());
+            : rtrim($project->url, characters: '/') . Aliases::canonical($route);
 
         return [
             'tokens' => [

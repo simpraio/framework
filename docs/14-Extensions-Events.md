@@ -25,7 +25,11 @@ The Boot class implements `Bootable`. On boot it initialises a global `EventDisp
 
 ## Example
 
-Register listeners early (a good place is a Boot class that implements `Bootable`). Dispatch anywhere in the request lifecycle.
+Register listeners early, after the dispatcher exists. Extensions boot in folder-name order, not by
+`PRIORITY` (see [Bootable](10-Extensions.md#bootable)), so an extension registering them in `boot()` must
+sort after `events`: `app` or `billing` would call `Event::on()` before the dispatcher is set up, and every
+request would fail. A `Hook`'s `before()` is safe whatever the folder is called - it runs once every
+extension has booted - and so is a controller. Dispatch anywhere in the request lifecycle.
 
 ```
 use extensions\events\Event;

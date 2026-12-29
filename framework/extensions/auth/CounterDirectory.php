@@ -11,7 +11,8 @@ use RuntimeException;
 /**
  * File counters are checked even with APCu enabled. On POSIX, refuse links, group/other-writable
  * directories and foreign owners, so other accounts cannot plant or reset counters. Windows requires
- * deployment-managed ACLs instead.
+ * deployment-managed ACLs instead. The account's uid is in the name, so sites running under different
+ * accounts can share a temp directory.
  */
 final class CounterDirectory
 {
@@ -23,24 +24,23 @@ final class CounterDirectory
         if (self::$path !== null) {
             return self::$path;
         }
-        $dir = sys_get_temp_dir() . '/simpra-auth-rl';
+        $euid = DIRECTORY_SEPARATOR === '/' ? self::effectiveUid() : null;
+        $dir = sys_get_temp_dir() . '/simpra-auth-rl' . ($euid === null ? '' : "-{$euid}");
         Directory::ensure($dir, 0o700, 'AUTH_RATE_LIMIT_FILE_FAILED');
-        if (DIRECTORY_SEPARATOR === '/' && !self::isPrivate($dir)) {
+        if (DIRECTORY_SEPARATOR === '/' && !self::isPrivate($dir, $euid)) {
             throw new RuntimeException("AUTH_RATE_LIMIT_DIRECTORY_NOT_PRIVATE: {$dir}");
         }
 
         return self::$path = $dir;
     }
 
-    private static function isPrivate(string $dir): bool
+    private static function isPrivate(string $dir, ?int $euid): bool
     {
         clearstatcache(true, $dir);
         $mode = Silently::call(static fn(): int|false => fileperms($dir));
         if (is_link($dir) || $mode === false || ($mode & 0o022) !== 0) {
             return false;
         }
-
-        $euid = self::effectiveUid();
 
         return $euid !== null && Silently::call(static fn(): int|false => fileowner($dir)) === $euid;
     }

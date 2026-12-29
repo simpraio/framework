@@ -27,7 +27,12 @@ final readonly class Config
     {
         return new self(
             enabled:   Cast::bool($raw['enabled'] ?? null, 'extensions.mail.enabled', false),
-            transport: strtolower(Cast::trimmedString($raw['transport'] ?? null, 'extensions.mail.transport', 'smtp')),
+            transport: Cast::oneOf(
+                Cast::trimmedString($raw['transport'] ?? null, 'extensions.mail.transport', 'smtp'),
+                'extensions.mail.transport',
+                ['smtp', 'native'],
+                'smtp',
+            ),
             fromEmail: Cast::trimmedString($raw['from_email'] ?? null, 'extensions.mail.from_email'),
             fromName:  Cast::trimmedString($raw['from_name'] ?? null, 'extensions.mail.from_name'),
             maxRecipients: self::limit($raw['max_recipients'] ?? null, 'extensions.mail.max_recipients', 1, 1_000, 100),

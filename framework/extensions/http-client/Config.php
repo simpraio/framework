@@ -38,14 +38,12 @@ final readonly class Config
     /** @param array<string, mixed> $raw */
     public static function fromArray(array $raw): self
     {
-        /** @var mixed $cookieJarDir */
-        $cookieJarDir = $raw['cookie_jar_dir'] ?? null;
-        $cookieJarDir = is_string($cookieJarDir) && $cookieJarDir !== '' ? $cookieJarDir : null;
+        $cookieJarDir = Cast::string($raw['cookie_jar_dir'] ?? null, 'extensions.http-client.cookie_jar_dir');
+        $cookieJarDir = $cookieJarDir !== '' ? $cookieJarDir : null;
 
         // Operator-only outbound proxy. Never sourced from per-request options (egress bypass).
-        /** @var mixed $proxy */
-        $proxy = $raw['proxy'] ?? null;
-        $proxy = is_string($proxy) && trim($proxy) !== '' ? trim($proxy) : null;
+        $proxy = Cast::trimmedString($raw['proxy'] ?? null, 'extensions.http-client.proxy');
+        $proxy = $proxy !== '' ? $proxy : null;
 
         $verifyTls = Cast::bool($raw['verify_tls'] ?? null, 'extensions.http-client.verify_tls', true);
         if (
@@ -76,12 +74,12 @@ final readonly class Config
 
         return new self(
             enabled: $enabled,
-            retries: max(0, Cast::int($raw['retries'] ?? null, 'extensions.http-client.retries', 5)),
-            retryDelay: max(0, Cast::int($raw['retry_delay'] ?? null, 'extensions.http-client.retry_delay', 1)),
-            timeout: max(1, Cast::int($raw['timeout'] ?? null, 'extensions.http-client.timeout', 60)),
-            connectTimeout: max(1, Cast::int($raw['connect_timeout'] ?? null, 'extensions.http-client.connect_timeout', 10)),
+            retries: Cast::atLeast($raw['retries'] ?? null, 'extensions.http-client.retries', minimum: 0, default: 5),
+            retryDelay: Cast::atLeast($raw['retry_delay'] ?? null, 'extensions.http-client.retry_delay', minimum: 0, default: 1),
+            timeout: Cast::atLeast($raw['timeout'] ?? null, 'extensions.http-client.timeout', minimum: 1, default: 60),
+            connectTimeout: Cast::atLeast($raw['connect_timeout'] ?? null, 'extensions.http-client.connect_timeout', minimum: 1, default: 10),
             verifyTls: $verifyTls,
-            maxResponseBytes: max(1, Cast::int($raw['max_response_bytes'] ?? null, 'extensions.http-client.max_response_bytes', 10_485_760)),
+            maxResponseBytes: Cast::atLeast($raw['max_response_bytes'] ?? null, 'extensions.http-client.max_response_bytes', minimum: 1, default: 10_485_760),
             proxy: $proxy,
             cookieJarDir: $cookieJarDir,
             allowedProtocols: self::filterProtocols($raw['allowed_protocols'] ?? null),
@@ -92,8 +90,11 @@ final readonly class Config
     /** @return list<string> */
     private static function filterProtocols(mixed $value): array
     {
-        if (!is_array($value)) {
+        if ($value === null) {
             return self::DEFAULT_PROTOCOLS;
+        }
+        if (!is_array($value) || !array_is_list($value)) {
+            throw new RuntimeException("Config: 'extensions.http-client.allowed_protocols' must be a list such as ['https']");
         }
 
         $allowed = array_values(
@@ -110,6 +111,11 @@ final readonly class Config
             )
         );
 
-        return $allowed !== [] ? $allowed : self::DEFAULT_PROTOCOLS;
+        // Allowing both for a list that names neither would turn a misspelt https-only into plain http as well.
+        if ($allowed === []) {
+            throw new RuntimeException("Config: 'extensions.http-client.allowed_protocols' names neither 'http' nor 'https'");
+        }
+
+        return $allowed;
     }
 }

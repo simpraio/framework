@@ -19,9 +19,10 @@ final class RequestOptions
     public ?int $connectTimeout;
     public bool $followRedirects;
 
-    /** @param array<string, mixed> $options */
+    /** @param array<array-key, mixed> $options */
     public function __construct(array $options)
     {
+        Options::refuseUnknown($options);
         $this->raw = self::switch($options['raw'] ?? null, 'raw', false);
         $this->data = Body::normalize($options['data'] ?? null, $this->raw);
         $this->method = Method::normalize($options['method'] ?? null, Body::hasData($this->data));
@@ -32,7 +33,7 @@ final class RequestOptions
         $this->followRedirects = self::switch($options['follow_redirects'] ?? null, 'follow_redirects', true);
     }
 
-    /** A boolean option as given, or its default for null: 0 or 'no' would have been read as the opposite. */
+    /** Only a boolean, or null for the default: converted to one, 'no' would switch the option on. */
     private static function switch(mixed $value, string $option, bool $default): bool
     {
         if ($value === null) {
@@ -77,7 +78,7 @@ final class RequestOptions
             return null;
         }
 
-        // Anything but a path used to be dropped without a word, sending the request without its jar.
+        // Refused, not dropped: the request would go out without its jar.
         if (!is_string($value)) {
             throw new InvalidArgumentException('HTTP client cookies rejected');
         }

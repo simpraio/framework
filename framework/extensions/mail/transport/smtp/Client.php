@@ -35,7 +35,10 @@ final readonly class Client
         try {
             $this->command('EHLO ' . $this->helloHost, 250);
         } catch (RuntimeException $e) {
-            if (!str_starts_with($e->getMessage(), 'SMTP:')) {
+            // RFC 5321 4.1.4: HELO only where EHLO is not understood. A relay that is closing (421) or
+            // refusing (554) has said why, and greeting it again would only hide that.
+            $code = str_starts_with($e->getMessage(), 'SMTP: ') ? (int)substr($e->getMessage(), offset: 6, length: 3) : 0;
+            if (!in_array($code, [500, 501, 502, 504], strict: true)) {
                 throw $e;
             }
 
@@ -160,7 +163,6 @@ final readonly class Client
 
     private static function dotStuff(string $data): string
     {
-        return (string)preg_replace(pattern: '/^\./m', replacement: '..', subject: $data);
+        return (str_starts_with($data, '.') ? '.' : '') . str_replace(search: "\n.", replace: "\n..", subject: $data);
     }
-
 }

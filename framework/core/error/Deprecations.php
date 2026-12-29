@@ -33,7 +33,7 @@ final class Deprecations
         self::$seen[$key] = true;
 
         if ($count === self::MAX) {
-            $log?->log(Writer::WARNING, 'Deprecations: ' . self::MAX . ' recorded in this request, further ones are not');
+            $log?->log(Writer::WARNING, 'Deprecations: ' . self::MAX . ' recorded in this process, further ones are not');
             return;
         }
         $log?->log(Writer::WARNING, 'Deprecated: ' . $message, ['file' => $file, 'line' => $line]);

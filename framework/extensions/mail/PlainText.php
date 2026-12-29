@@ -18,7 +18,6 @@ final class PlainText
     /** What may follow a "<" that starts markup. */
     private const string TAG_START = HtmlTag::LETTERS . '/!?';
 
-    /** Elements whose content is never shown. */
     private const array HIDDEN = ['script', 'style', 'title'];
 
     /** Elements that start a new line, opening or closing. */
@@ -145,7 +144,6 @@ final class PlainText
         $this->append(strtr($text, from: "\n\r\t\f", to: '    '));
     }
 
-    /** Adds to the open link's text, or to the text when no link is open. */
     private function append(string $text): void
     {
         if ($this->linkText === null) {

@@ -13,7 +13,7 @@ Several security controls are active on every request without any configuration:
 
 ## CSRF Protection
 
-The `csrf` extension validates unsafe requests (POST, PUT, PATCH, DELETE). It is **disabled by default**; enable it before accepting form submissions from users.
+The `csrf` extension validates every request whose method is not GET, HEAD or OPTIONS. It is **disabled by default**; enable it before accepting form submissions from users.
 
 The extension does not add tokens to forms automatically. Add the hidden field to every unsafe form yourself:
 
@@ -92,7 +92,7 @@ The error handler behaviour differs between debug and production mode, controlle
 In production, 4xx errors show their standard status message and 5xx details are suppressed. Debug
 mode displays the exception's supplied message for 4xx as well as 5xx errors.
 
-`display_errors` is disabled in all modes - errors are never printed to the response by PHP itself. `Kernel::boot()` turns it off, together with call arguments in traces (`zend.exception_ignore_args`), before it loads any config, so a malformed config file, an unknown timezone or an unwritable log directory that stops the boot before the error handler is registered is not printed either, whatever `php.ini` says. The error handler sets both again when it registers.
+`display_errors` is disabled in all modes - errors are never printed to the response by PHP itself. `Kernel::boot()` turns it off, together with call arguments in traces (`zend.exception_ignore_args`), before it loads any config, so a malformed config file, an unknown timezone or an unwritable log directory that stops the boot before the error handler is registered is not printed either, whatever `php.ini` says. The error handler sets both again when it registers. `public/index.php` builds the core bundle before it calls `Kernel::boot()`, so it turns both off on its first lines as well.
 
 After registration, unhandled exceptions mapped to 5xx are logged and passed to registered error
 sinks, including the `error_log` database sink when enabled and attached. The reference a production
@@ -106,7 +106,7 @@ secret values of at least eight bytes in the supported literal, URL and JSON spe
 stripped: do not treat redaction as a guarantee that a log line or cron job's output contains no
 secrets. Keep credentials out of messages yourself.
 
-Deprecations (`E_DEPRECATED`, `E_USER_DEPRECATED`) do not stop the request; they are logged at `warning` level as `Deprecated: <message>` with file and line. Each distinct one - the same file, line and message - is recorded once per request, and at most 100 per request, after which one line says so and further deprecations cost nothing. A deprecated call inside a loop is therefore one log line, not one locked write per iteration. What has been recorded is kept for the life of the PHP process, which under PHP-FPM or mod_php is one request. A CLI script, queue worker or other long-running process records each distinct deprecation once for its whole run, and after 100 distinct ones it records none for the rest of that run; the line saying so still reads "in this request". Only a restart lets such a process record them again.
+Deprecations (`E_DEPRECATED`, `E_USER_DEPRECATED`) do not stop the request; they are logged at `warning` level as `Deprecated: <message>` with file and line. Each distinct one - the same file, line and message - is recorded once per request, and at most 100 per request, after which one line says so and further deprecations cost nothing. A deprecated call inside a loop is therefore one log line, not one locked write per iteration. What has been recorded is kept for the life of the PHP process, which under PHP-FPM or mod_php is one request. A CLI script, queue worker or other long-running process records each distinct deprecation once for its whole run, and after 100 distinct ones it records none for the rest of that run; the line saying so reads "recorded in this process". Only a restart lets such a process record them again.
 
 `401` and `403` responses are also recorded, at `warning` level, with the request method, route path and `REMOTE_ADDR` - enough to audit whether a route was ever refused and from where. Other 4xx responses stay unlogged so a `404` sweep cannot flood the log. The query string is deliberately not recorded because it may carry credentials or personal data, and the username is not either: the denial is logged by the core error handler, which has no notion of identity. Log that in your own controller if you need it.
 

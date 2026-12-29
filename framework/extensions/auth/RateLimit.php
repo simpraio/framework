@@ -7,7 +7,6 @@ namespace extensions\auth;
 use core\cache\Cache;
 use core\Instance;
 use core\Request;
-use core\tools\Identifier;
 use core\tools\Silently;
 use RuntimeException;
 
@@ -19,15 +18,18 @@ use RuntimeException;
  */
 final class RateLimit
 {
-    /** $subject names the account, or the name tried when none matches. */
+    /**
+     * $subject names the account, or the name tried when none matches. The visitor picks that name, so
+     * the keys use a collision-resistant hash: a crafted one must not share another account's counter.
+     */
     private static function pairKey(string $subject): string
     {
-        return 'auth.login.rl.' . Identifier::fastHash($subject . '|' . Request::ip());
+        return 'auth.login.rl.' . hash('sha256', $subject . '|' . Request::ip());
     }
 
     private static function ipKey(): string
     {
-        return 'auth.login.rl.ip.' . Identifier::fastHash(Request::ip());
+        return 'auth.login.rl.ip.' . hash('sha256', Request::ip());
     }
 
     public static function ipAttempt(): bool
@@ -125,7 +127,7 @@ final class RateLimit
 
     private static function filePath(string $key): string
     {
-        return CounterDirectory::path() . '/' . Identifier::fastHash(Instance::prefix() . $key) . '.json';
+        return CounterDirectory::path() . '/' . hash('sha256', Instance::prefix() . $key) . '.json';
     }
 
     /**

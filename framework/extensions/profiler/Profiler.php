@@ -18,6 +18,17 @@ final class Profiler
         self::$marks[] = [$label, microtime(true)];
     }
 
+    /** Drops the marks recorded before $time: an earlier request's, when its after() never ran. */
+    public static function dropBefore(float $time): void
+    {
+        self::$marks = array_values(array_filter(self::$marks, static fn(array $mark): bool => $mark[1] >= $time));
+    }
+
+    public static function reset(): void
+    {
+        self::$marks = [];
+    }
+
     public static function report(): string
     {
         Config::enabled();

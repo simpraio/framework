@@ -9,6 +9,9 @@ use InvalidArgumentException;
 
 final class Message
 {
+    /** The longest attachment name, in bytes: what most file systems allow. */
+    private const int MAX_FILENAME_BYTES = 255;
+
     public string $subject = '';
     public string $html = '';
     public string $text = '';
@@ -25,8 +28,12 @@ final class Message
     /** @var array<int|string, string> canonical integer names become int keys */
     public array $customHeaders = [];
 
-    /** @var list<array{filename: string, encodedFilename: string, mimeType: string, data: string}> */
-    public array $attachments = [];
+    /**
+     * Set only by attach(): the names and media type go into part headers as they are.
+     *
+     * @var list<array{filename: string, encodedFilename: string, mimeType: string, data: string}>
+     */
+    public private(set) array $attachments = [];
 
     /** @param string|list<string> $to */
     public function to(string|array $to): self
@@ -101,6 +108,7 @@ final class Message
 
     public function header(string $name, string $value): self
     {
+        unset($this->customHeaders[$name]);
         $this->customHeaders[$name] = $value;
 
         return $this;
@@ -166,7 +174,7 @@ final class Message
     /** @return array{filename: string, encodedFilename: string, mimeType: string, data: string} */
     private static function buildAttachment(string $name, string $data, finfo $finfo): array
     {
-        if ($name === '' || strlen($name) > AttachmentRules::MAX_FILENAME_BYTES) {
+        if ($name === '' || strlen($name) > self::MAX_FILENAME_BYTES) {
             throw new InvalidArgumentException('INVALID_ATTACHMENT');
         }
 
@@ -180,7 +188,7 @@ final class Message
         );
 
         return [
-            'filename' => $fallback !== '' ? $fallback : 'attachment',
+            'filename' => $fallback,
             'encodedFilename' => rawurlencode($normalized),
             'mimeType' => is_string($mimeType) && $mimeType !== '' ? $mimeType : 'application/octet-stream',
             'data' => $data,

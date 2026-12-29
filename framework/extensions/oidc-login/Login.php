@@ -54,8 +54,11 @@ final class Login
         $path = $route !== null
             ? Url::configuredPath($route, 'INVALID_OIDC_LOGIN_REDIRECT_PATH')
             : $config->successRedirect;
-        User::clear($provider);
-        self::endSession($config, $destroySession);
+        // No session holds an identity to clear, and ending one would start it first.
+        if (Session::isStarted() || Session::hasCookie()) {
+            User::clear($provider);
+            self::endSession($config, $destroySession);
+        }
 
         return Response::redirect($path)->header('Cache-Control', 'no-store');
     }
@@ -73,6 +76,10 @@ final class Login
 
     private static function complete(Provider $config, Request $request): string
     {
+        // A visitor without a session has started no flow; looking for one would start a session to find nothing.
+        if (!Session::isStarted() && !Session::hasCookie()) {
+            throw new LoginException($config->reason('NO_FLOW'));
+        }
         $flow = Flow::consume($config, $request->query('state') ?? '');
         $error = $request->query('error');
         if ($error !== null && $error !== '') {

@@ -118,6 +118,11 @@ public function boot(): void
 
 Use it for setup needed before controller autoload or hooks, such as initialising facades or listeners. The `error-log` extension attaches its optional database sink; the `events` extension initialises the dispatcher.
 
+Extensions boot in folder-name order. `PRIORITY` orders hooks and contributors only, so a `boot()` that
+uses another extension's facade needs a folder name sorting after that extension's: one registering
+event listeners must sort after `events`. Work that can wait belongs in a hook's `before()`, which runs
+once every extension has booted.
+
 Bootables run for valid route candidates, including candidates that ultimately return `404`. They do
 not run when Host validation fails or routing rejects a malformed or over-depth path before producing
 a candidate.
@@ -133,10 +138,16 @@ The shipped project config decides what loads. Most bundled extensions are disab
 ],
 ```
 
+`enabled => false` turns any extension off, and its other settings are then not validated until code calls into it. Every explicit `enabled` is parsed by the shared boolean cast first, even without `fromArray()`; an invalid value throws `RuntimeException` naming the key. Left out or `null`, `enabled` is what the extension's `Config::fromArray()` says; an extension without a `Config.php`, a `Config` class or a `fromArray()` is on.
+
 Whether an extension runs is read on every request, so turning one on or off in the local file takes
 effect without deleting `cache/extensions.php`. There is no built-in extension environment toggle;
 your local file must read any such variable explicitly. Adding or removing an extension folder still
 needs the bundle deleted.
+
+An extension's section must be an array of settings. `'security' => false` reads as no settings at
+all, which would leave the extension on, so it throws `RuntimeException` naming
+`extensions.security`; switch an extension off with `'enabled' => false`.
 
 ### Order
 
@@ -158,7 +169,7 @@ Among the bundled extensions two set a priority: `ratelimit` (`-100`), so it cou
 | Extension | Interfaces | Purpose |
 | --- | --- | --- |
 | `auth` | Hook, Contributor | Session-based user authentication and per-route access control. Provides `User` static facade and `{USER_ID}`, `{USER_GROUP}` tokens. |
-| `csrf` | Hook | CSRF token validation on mutating requests (POST, PUT, PATCH, DELETE). Replaces `{_csrf}` placeholder with the token in HTML responses. |
+| `csrf` | Hook | CSRF token validation on every request whose method is not GET, HEAD or OPTIONS. Replaces `{_csrf}` placeholder with the token in HTML responses. |
 | `error-log` | Bootable, Hook | Writes unhandled exceptions to the `error_log` database table. Prunes old entries daily. Schema: `tools/schema/error-log.sql`. |
 | `events` | Bootable | Initialises a global event dispatcher. Use the `Event` static facade to register listeners (`Event::on()`) and dispatch (`Event::dispatch()`). |
 | `flash` | Contributor | Session flash messages for validation errors and old input. Provides `Flash` static facade and the `{HasErrors}` block. |

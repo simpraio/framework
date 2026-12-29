@@ -9,7 +9,7 @@ return [
     'extensions' => [
         'translation' => [
             'enabled'   => true,
-            'cache_ttl' => 3600,
+            'cache_ttl' => 3600,  // seconds; 0 never expires, negative is refused
         ],
     ],
 ];
@@ -87,4 +87,4 @@ INSERT INTO `translation` (`path_id`, `language`, `id`, `text`) VALUES
 <p>{HERO_SUBLINE}</p>
 ```
 
-After editing rows in the database, call `Translation::clear('main/info', 'en')` or restart the server to expire the APCu cache.
+After editing rows in the database, call `Translation::clear('main/info', 'en')` from a web request, or restart the server, to expire the APCu cache. APCu belongs to the PHP process pool, so a command-line script clears only its own copy and never the web server's. `registry` has the same call, `Store::clear($group, $language)`, with the same limit; `seo` has none: an edit there shows once its `cache_ttl` has passed.

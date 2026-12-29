@@ -9,12 +9,12 @@ use Exception;
 use Throwable;
 
 /**
- * Suppress repeated failures per key in this request, but never cache a fallback across requests.
+ * Suppress repeated failures per key for the rest of the process, but never cache a fallback in APCu.
  * Exceptions use the fallback; Errors propagate.
  */
 final class Optional
 {
-    /** @var array<string, true> keys that failed in this request */
+    /** @var array<string, true> keys that failed in this process: one request, or all of a long-lived CLI job */
     private static array $failed = [];
 
     /**

@@ -146,7 +146,13 @@ final class Config
      */
     public static function extension(string $name): array
     {
-        return Map::section(self::section(self::$compiled, 'extensions'), $name);
+        $extensions = self::section(self::$compiled, 'extensions');
+        // Read as an empty section, `false` would leave an extension that is on by default switched on.
+        if (array_key_exists($name, $extensions) && !is_array($extensions[$name])) {
+            throw new RuntimeException("Config: 'extensions.{$name}' must be an array of settings, got " . get_debug_type($extensions[$name]));
+        }
+
+        return Map::section($extensions, $name);
     }
 
     /**
@@ -158,7 +164,9 @@ final class Config
     {
         $key = $name . ':' . $configClass;
         if (!array_key_exists($key, self::$extensionConfigs)) {
-            self::$extensionConfigs[$key] = $configClass::fromArray(self::extension($name));
+            /** @var T $config */
+            $config = $configClass::fromArray(self::extension($name));
+            self::$extensionConfigs[$key] = $config;
         }
 
         /** @var T */

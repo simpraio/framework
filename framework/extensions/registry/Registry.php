@@ -25,7 +25,8 @@ final class Registry
 
     private static function guard(string $group): void
     {
-        if (in_array($group, self::RESERVED_GROUPS, strict: true)) {
+        // The column compares with PAD SPACE: trailing spaces name the same group.
+        if (in_array(rtrim($group, characters: ' '), self::RESERVED_GROUPS, strict: true)) {
             throw new InvalidArgumentException("Registry group '{$group}' is reserved; use Settings facade.");
         }
     }

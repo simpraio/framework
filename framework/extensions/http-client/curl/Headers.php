@@ -17,44 +17,54 @@ final class Headers
 
     /**
      * @return array<string, scalar>|null
-     * @throws InvalidArgumentException naming the first header that cURL sets itself, or the operator's proxy
+     * @throws InvalidArgumentException naming the first header that cURL sets itself, or the operator's proxy,
+     *     for an option that is not an array or has a numbered entry, and for a name that is not a token or
+     *     a value that is not a scalar, is blank, or holds CR, LF or NUL
      */
     public static function normalize(mixed $headers): ?array
     {
-        if (!is_array($headers)) {
+        if ($headers === null) {
             return null;
         }
+        // A numbered key is a whole header line, as cURL lists them, not a name. Skipping it would send the
+        // request without that header, an Authorization included.
+        if (!is_array($headers) || array_any(array_keys($headers), static fn(int|string $name): bool => is_int($name))) {
+            throw new InvalidArgumentException('HTTP client headers rejected');
+        }
 
+        /** @var array<string, mixed> $headers */
         $reserved = array_find(array_keys($headers), self::reserved(...));
         if ($reserved !== null) {
             throw new InvalidArgumentException("Request header '{$reserved}' is set by the transport and cannot be supplied.");
         }
 
-        $valid = [];
-        foreach (array_keys($headers) as $key) {
-            if (!is_string($key) || !is_scalar($headers[$key])) {
-                continue;
-            }
-
-            $valid[$key] = $headers[$key];
+        // A token file's trailing newline must refuse the call, not silently drop Authorization.
+        // Never repeat the value: it may be a credential.
+        $name = array_find_key($headers, static fn(mixed $value, int|string $name): bool => !HeaderField::isName((string)$name));
+        if ($name !== null) {
+            throw new InvalidArgumentException('HTTP client header name rejected');
         }
+        $name = array_find_key($headers, static fn(mixed $value): bool => !is_scalar($value) || trim((string)$value) === '' || !HeaderField::isValue((string)$value));
+        if ($name !== null) {
+            throw new InvalidArgumentException("HTTP client header '{$name}' value rejected");
+        }
+        /** @var array<string, scalar> $headers checked above: every name a token, every value a scalar */
 
-        return $valid === [] ? null : $valid;
+        return $headers === [] ? null : $headers;
     }
 
-    /** Only a valid name can be reserved: any other is dropped before it reaches cURL. */
-    private static function reserved(int|string $name): bool
+    /** Only a valid name can be reserved: any other is refused after this check. */
+    private static function reserved(string $name): bool
     {
-        $lower = strtolower((string)$name);
+        $lower = strtolower($name);
 
-        return is_string($name)
-            && HeaderField::isName($name)
+        return HeaderField::isName($name)
             && (in_array($lower, self::RESERVED, strict: true) || str_starts_with($lower, 'proxy-'));
     }
 
     /**
-     * @param array<int|string, scalar>|null $headers
-     * @return array<int|string, scalar>|null
+     * @param array<string, scalar>|null $headers
+     * @return array<string, scalar>|null
      */
     public static function forOtherOrigin(?array $headers): ?array
     {
@@ -64,7 +74,7 @@ final class Headers
 
         $kept = [];
         foreach ($headers as $name => $value) {
-            if (is_string($name) && in_array(strtolower($name), self::CROSS_ORIGIN, strict: true)) {
+            if (in_array(strtolower($name), self::CROSS_ORIGIN, strict: true)) {
                 $kept[$name] = $value;
             }
         }
@@ -81,10 +91,6 @@ final class Headers
         $prepared = [];
 
         foreach ($headers ?? [] as $key => $value) {
-            if (!self::valid($key, $value)) {
-                continue;
-            }
-
             $prepared[] = $key . ': ' . (string)$value;
         }
 
@@ -122,14 +128,5 @@ final class Headers
 
             return $length;
         };
-    }
-
-    private static function valid(mixed $key, mixed $value): bool
-    {
-        if (!is_string($key) || !is_scalar($value)) {
-            return false;
-        }
-
-        return HeaderField::isName($key) && HeaderField::isValue((string)$value);
     }
 }

@@ -9,8 +9,7 @@ use RuntimeException;
 final class Directory
 {
     /**
-     * Creates the directory, and any missing parent, unless it already exists. A concurrent
-     * request creating it first is not a failure.
+     * A concurrent request creating the directory first is not a failure.
      *
      * @throws RuntimeException "{$failure}: {$path}" when it does not exist afterwards
      */

@@ -116,10 +116,10 @@ final class Loader
 
     private static function isEnabled(string $name, ?string $configFile): bool
     {
-        $raw = Config::extension($name);
-
-        if ($configFile === null) {
-            return Cast::bool($raw['enabled'] ?? null, "extensions.{$name}.enabled", true);
+        // An explicit false is final. Left out, only the extension's own Config knows the default.
+        $enabled = Cast::bool(Config::extension($name)['enabled'] ?? null, "extensions.{$name}.enabled", true);
+        if (!$enabled || $configFile === null) {
+            return $enabled;
         }
 
         $class = 'extensions\\' . self::namespaceName($name) . '\\Config';

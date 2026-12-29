@@ -46,8 +46,8 @@ final readonly class IdToken
         Window::assert($claims, $config, time());
 
         $subject = $claims->str('sub');
-        if ($subject === '') {
-            throw new LoginException($config->reason('TOKEN_INVALID'), 'sub claim missing');
+        if (preg_match('/^[\x21-\x7E]{1,255}$/D', $subject) !== 1) {
+            throw new LoginException($config->reason('TOKEN_INVALID'), 'sub claim missing or invalid');
         }
 
         $objectId = strtolower($claims->str('oid'));

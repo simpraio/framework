@@ -31,20 +31,6 @@ if ($resolved === false) {
     fwrite(STDERR, "Cannot resolve the temporary directory: {$temporary}\n");
     exit(2);
 }
-$directory = $resolved . DIRECTORY_SEPARATOR . 'simpra-auth-rl';
-echo "Counter directory: {$directory}\n";
-if (!file_exists($directory) && !is_link($directory)) {
-    echo "No auth counter directory.\n";
-    exit(0);
-}
-if (is_link($directory) || realpath($directory) !== $directory || !is_dir($directory)) {
-    fwrite(STDERR, data: "Refusing a redirected auth counter directory.\n");
-    exit(2);
-}
-// The same rule the application applies: a directory another account can write to is not ours.
-clearstatcache(true, $directory);
-// A mode that cannot be read is refused like a writable one, never read as 0.
-$mode = fileperms($directory);
 // ext-posix is optional: without it, the owner of a file this process just created is its user.
 $euid = static function (): ?int {
     if (function_exists('posix_geteuid')) {
@@ -59,10 +45,27 @@ $euid = static function (): ?int {
 
     return $stat === false ? null : $stat['uid'];
 };
+// As the application names it: each account has its own, so run this as the account PHP runs as.
+$uid = DIRECTORY_SEPARATOR === '/' ? $euid() : null;
+$directory = $resolved . DIRECTORY_SEPARATOR . 'simpra-auth-rl' . ($uid === null ? '' : "-{$uid}");
+echo "Counter directory: {$directory}\n";
+if (!file_exists($directory) && !is_link($directory)) {
+    echo "No auth counter directory for this account.\n";
+    exit(0);
+}
+if (is_link($directory) || realpath($directory) !== $directory || !is_dir($directory)) {
+    fwrite(STDERR, data: "Refusing a redirected auth counter directory.\n");
+    exit(2);
+}
+// The same rule the application applies: a directory another account can write to is not ours.
+clearstatcache(true, $directory);
+// A mode that cannot be read is refused like a writable one, never read as 0.
+$mode = fileperms($directory);
 if (DIRECTORY_SEPARATOR === '/' && (
     $mode === false
     || ($mode & 0o022) !== 0
-    || fileowner($directory) !== $euid()
+    || $uid === null
+    || fileowner($directory) !== $uid
 )) {
     fwrite(STDERR, data: "Refusing an auth counter directory other accounts can write to, or that another account owns.\n");
     exit(2);
@@ -74,7 +77,7 @@ $skipped = 0;
 $failed = 0;
 $now = time();
 foreach (new DirectoryIterator($directory) as $entry) {
-    if ($entry->isLink() || !$entry->isFile() || preg_match('/^[a-f0-9]{16}\.json$/D', $entry->getFilename()) !== 1) {
+    if ($entry->isLink() || !$entry->isFile() || preg_match('/^(?:[a-f0-9]{16}|[a-f0-9]{64})\.json$/D', $entry->getFilename()) !== 1) {
         continue;
     }
     $file = fopen($entry->getPathname(), mode: 'r');

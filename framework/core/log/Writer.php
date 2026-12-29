@@ -153,9 +153,10 @@ final class Writer
             $logs = array_filter($names, static fn(string $name): bool => preg_match('/^[^.].*\.log$/Ds', $name) === 1);
             foreach ($logs as $name) {
                 $file = $this->directory . '/' . $name;
-                $mtime = filemtime($file);
+                // A file another pruner removed first, or one this account may not delete, is stepped over.
+                $mtime = Silently::call(static fn(): int|false => filemtime($file));
                 if ($mtime !== false && $mtime < $cutoff && is_file($file)) {
-                    unlink($file);
+                    Silently::call(static fn(): bool => unlink($file));
                 }
             }
         }, 86_400);

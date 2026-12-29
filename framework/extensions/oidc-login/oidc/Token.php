@@ -8,6 +8,7 @@ use core\config\Config as CoreConfig;
 use core\http\Url;
 use Exception;
 use extensions\http_client\Config as HttpConfig;
+use extensions\http_client\HttpClientException;
 use extensions\http_client\HttpClient;
 use extensions\http_client\Response;
 use extensions\oidc_login\LoginException;
@@ -61,6 +62,10 @@ final class Token
             }
             // Token origin is established by the endpoint's TLS identity, not a redirect target.
             return HttpClient::post($url, [...$options, 'follow_redirects' => false]);
+        } catch (HttpClientException $e) {
+            // cURL's own text names hosts, addresses and certificates; its number and the client's fixed messages do not.
+            $cause = $e->curlError !== 0 ? "cURL error {$e->curlError}" : $e->getMessage();
+            throw new LoginException($config->reason('HTTP_UNAVAILABLE'), "verified provider connection unavailable ({$cause})");
         } catch (Exception) {
             throw new LoginException($config->reason('HTTP_UNAVAILABLE'), 'verified provider connection unavailable');
         }

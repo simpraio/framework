@@ -6,7 +6,9 @@ namespace extensions\oidc_login;
 
 use core\config\Cast;
 use core\config\Config as CoreConfig;
+use core\Session;
 use InvalidArgumentException;
+use RuntimeException;
 
 final readonly class Config
 {
@@ -23,12 +25,15 @@ final readonly class Config
     {
         $enabled = Cast::bool($raw['enabled'] ?? null, 'extensions.oidc-login.enabled', false);
         $providers = [];
-        $keys = [];
+        // The framework keeps the CSRF token and the flash messages in the same session: an identity
+        // stored under one of their keys would overwrite them, or be overwritten. flash keeps its
+        // keys private, so they are spelled out here.
+        $keys = [Session::CSRF_KEY, '__flash_errors', '__flash_input'];
         foreach (array_keys(Provider::NAMING) as $name) {
             /** @var mixed $settings */
             $settings = array_key_exists($name, $raw) ? $raw[$name] : [];
             if (!is_array($settings)) {
-                throw new InvalidArgumentException('extensions.oidc-login.' . $name . ' must be an array.');
+                throw new RuntimeException('extensions.oidc-login.' . $name . ' must be an array.');
             }
             // Switching the extension off switches its providers off, so their credentials are not required.
             Cast::bool($settings['enabled'] ?? null, 'extensions.oidc-login.' . $name . '.enabled', false);
@@ -37,7 +42,7 @@ final readonly class Config
             if ($provider->enabled) {
                 foreach ([$provider->sessionKey, $provider->sessionKey . '.flow'] as $key) {
                     if (in_array($key, $keys, strict: true)) {
-                        throw new InvalidArgumentException('OIDC providers must use separate session and flow keys.');
+                        throw new RuntimeException("Config: 'extensions.oidc-login.{$name}.session_key' must differ from every other provider's session and flow keys and from the framework's own, got '{$provider->sessionKey}'.");
                     }
                     $keys[] = $key;
                 }

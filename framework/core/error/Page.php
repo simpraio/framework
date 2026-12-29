@@ -30,7 +30,6 @@ final class Page
     /**
      * In debug the page shows the message, file and trace as they are, configured secrets included; only
      * text(), for STDERR and error_log, strips them. Intentional for development: project.debug stays off in production.
-     * The reference is the one the error's log entry carries, so the page leads to it.
      */
     public function html(Throwable $e, int $status, string $reference): string
     {

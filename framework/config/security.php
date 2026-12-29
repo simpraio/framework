@@ -26,8 +26,8 @@ return [
                 'X-Frame-Options' => 'DENY',
                 'Referrer-Policy' => 'strict-origin-when-cross-origin',
 
-                // Enable only on HTTPS - remove on plain HTTP. Add 'preload' only after committing
-                // to HTTPS-only and submitting to https://hstspreload.org/.
+                // Sent only on requests PHP sees as HTTPS (see docs/22-Extensions-Security.md). Add 'preload'
+                // only after committing to HTTPS-only and submitting to https://hstspreload.org/.
                 'Strict-Transport-Security' => 'max-age=31536000; includeSubDomains',
 
                 'Permissions-Policy' => 'accelerometer=(), '

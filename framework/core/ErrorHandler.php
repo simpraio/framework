@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace core;
 
+use core\error\Causes;
 use core\error\Deprecations;
 use core\error\Page;
 use core\error\SecurityHeaders;
@@ -23,6 +24,10 @@ final class ErrorHandler
     private static ?View $view = null;
     private static ?Assets $assets = null;
     private static bool $rendering = false;
+    /** Set by the first register(): a process that boots again would otherwise run the handler once per boot. */
+    private static ?true $shutdownRegistered = null;
+    /** Freed at shutdown, so a request that used up its memory limit can still log and show the error. */
+    private static string $reservedMemory = '';
 
     /** @var list<callable(Throwable): void> */
     private static array $sinks = [];
@@ -47,10 +52,16 @@ final class ErrorHandler
         // credentials; #[SensitiveParameter] covers only the parameters someone remembered to mark.
         ini_set(option: 'zend.exception_ignore_args', value: '1');
 
+        // A process that boots again starts over: the sinks belong to the extensions of this boot.
+        self::$sinks = [];
+
         set_error_handler(self::onError(...));
         set_exception_handler(self::onException(...));
-        register_shutdown_function(self::onShutdown(...));
+        self::$shutdownRegistered ??= self::registerShutdown();
     }
+
+    /** Over twice what the debug page and its log line take. */
+    private const int RESERVED_BYTES = 262_144;
 
     /** Recorded and stepped over; everything else in the mask stops the request. */
     private const int TOLERATED = E_DEPRECATED | E_USER_DEPRECATED;
@@ -85,8 +96,16 @@ final class ErrorHandler
         }
     }
 
+    private static function registerShutdown(): true
+    {
+        self::$reservedMemory = str_repeat("\0", times: self::RESERVED_BYTES);
+        register_shutdown_function(self::onShutdown(...));
+        return true;
+    }
+
     private static function onShutdown(): void
     {
+        self::$reservedMemory = '';
         $err = error_get_last();
         if ($err === null || !self::isFatal($err['type'])) {
             return;
@@ -118,8 +137,9 @@ final class ErrorHandler
         }
 
         if (!headers_sent()) {
-            http_response_code($status);
-            header('Content-Type: text/html; charset=UTF-8');
+            // Not http_response_code(): from PHP 8.5 it warns, and sets nothing, once a status line was
+            // sent through header(), or by PHP itself for a fatal error. This replaces that line.
+            header('Content-Type: text/html; charset=UTF-8', response_code: $status);
             SecurityHeaders::emit(self::$debug, $status);
         }
 
@@ -145,7 +165,7 @@ final class ErrorHandler
 
             self::$log->log(Writer::WARNING, "Access denied ({$status})", [
                 'method' => substr(string: self::serverValue('REQUEST_METHOD'), offset: 0, length: 16),
-            // Exclude query credentials and bound the untrusted path against log amplification.
+                // Exclude query credentials and bound the untrusted path against log amplification.
                 'path' => substr(
                     string: $path,
                     offset: 0,
@@ -186,13 +206,16 @@ final class ErrorHandler
             return;
         }
 
+        $context = [
+            'reference' => $reference,
+            'file' => $e->getFile(),
+            'line' => $e->getLine(),
+            'trace' => $e->getTraceAsString(),
+        ];
+        $context += Causes::context($e, limit: 5);
+
         try {
-            self::$log->log(Writer::ERROR, $e::class . ': ' . $e->getMessage(), [
-                'reference' => $reference,
-                'file' => $e->getFile(),
-                'line' => $e->getLine(),
-                'trace' => $e->getTraceAsString(),
-            ]);
+            self::$log->log(Writer::ERROR, $e::class . ': ' . $e->getMessage(), $context);
         } catch (Throwable $writeFailure) {
             self::report('ErrorHandler: log write failed: ' . $writeFailure->getMessage());
             self::report(self::describe($e) . " (reference {$reference})");

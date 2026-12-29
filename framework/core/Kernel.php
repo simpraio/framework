@@ -103,10 +103,16 @@ final class Kernel
 
         $candidate = $this->controllerClass($route);
         $controllerClass = self::isController($candidate) ? $candidate : null;
+        // A digit has no upper case: "q-4" would name Q4 as "q4" does, under a path no rule on q4 covers.
+        // Refused rather than read as template-only, which would show Q4's template without its checks.
+        if ($controllerClass !== null && preg_match('/-[0-9]/', $route->controller) === 1) {
+            throw new HttpException(404);
+        }
         $templatePath = "{$route->module}/{$route->controller}";
         $hasTemplate = $this->container->view()->exists($templatePath);
 
-        if ($controllerClass === null && !$hasTemplate) {
+        // Without a controller nothing reads an id, so /page/anything would be one more address for /page.
+        if ($controllerClass === null && (!$hasTemplate || $route->id !== null)) {
             throw new HttpException(404);
         }
 

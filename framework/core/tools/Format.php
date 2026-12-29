@@ -49,7 +49,13 @@ final class Format
     public static function ascii(string $text): string
     {
         if (function_exists('iconv')) {
-            $normalized = iconv(from_encoding: 'UTF-8', to_encoding: 'ASCII//TRANSLIT//IGNORE', string: $text);
+            // Invalid UTF-8 becomes mbstring's substitute character: iconv would give up on the whole text over it. Silently still
+            // guards the notice iconv raises for anything it cannot read, which the error handler would throw.
+            $normalized = Silently::call(static fn(): string|false => iconv(
+                from_encoding: 'UTF-8',
+                to_encoding: 'ASCII//TRANSLIT//IGNORE',
+                string: mb_scrub($text, encoding: 'UTF-8'),
+            ));
 
             if ($normalized !== false && $normalized !== '') {
                 return $normalized;

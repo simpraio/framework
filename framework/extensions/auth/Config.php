@@ -7,7 +7,9 @@ namespace extensions\auth;
 use core\config\Cast;
 use core\config\Config as CoreConfig;
 use core\http\Url;
+use core\Session;
 use InvalidArgumentException;
+use RuntimeException;
 
 final readonly class Config
 {
@@ -32,43 +34,36 @@ final readonly class Config
     /** @param array<string, mixed> $raw */
     public static function fromArray(array $raw): self
     {
-        $policy = Cast::string($raw['default_policy'] ?? null, 'extensions.auth.default_policy', 'deny');
-
-        $logout = Cast::string($raw['logout_redirect'] ?? null, 'extensions.auth.logout_redirect');
-        $guest = Cast::string($raw['guest_route'] ?? null, 'extensions.auth.guest_route', 'login');
-        $denied = Cast::string($raw['denied_redirect'] ?? null, 'extensions.auth.denied_redirect');
         $sessionKey = Cast::string($raw['session_key'] ?? null, 'extensions.auth.session_key', 'user.data');
         if ($sessionKey === '') {
-            // A login would be stored under '' while every request reads '' as a guest.
-            throw new InvalidArgumentException("Config: 'extensions.auth.session_key' must not be empty");
+            throw new RuntimeException("Config: 'extensions.auth.session_key' must not be empty");
         }
-
+        // The identity would overwrite the CSRF token or the flash messages, or be overwritten by them;
+        // flash keeps its keys private, so they are spelled out here as oidc-login does.
+        if (in_array($sessionKey, [Session::CSRF_KEY, '__flash_errors', '__flash_input'], strict: true)) {
+            throw new RuntimeException("Config: 'extensions.auth.session_key' must not be the framework's own '{$sessionKey}'");
+        }
         return new self(
             enabled: Cast::bool($raw['enabled'] ?? null, 'extensions.auth.enabled', false),
             sessionKey: $sessionKey,
             guestGroup: Cast::string($raw['guest_group'] ?? null, 'extensions.auth.guest_group', 'guest'),
-            logoutRedirect: self::redirectPath($logout),
-            rateLimitAttempts: max(
-                1,
-                Cast::int($raw['login_attempts'] ?? null, 'extensions.auth.login_attempts', 5)
-            ),
-            rateLimitWindow: max(
-                1,
-                Cast::int($raw['login_attempts_window'] ?? null, 'extensions.auth.login_attempts_window', 900)
-            ),
-            revalidateInterval: max(
-                0,
-                Cast::int($raw['revalidate_interval'] ?? null, 'extensions.auth.revalidate_interval', 60)
-            ),
-            defaultPolicy: in_array($policy, ['allow', 'deny'], strict: true) ? $policy : 'deny',
-            guestRoute: self::redirectPath($guest),
-            deniedRedirect: self::redirectPath($denied),
+            logoutRedirect: Cast::path($raw['logout_redirect'] ?? null, 'extensions.auth.logout_redirect'),
+            // Refused below 1, not raised to it: whoever writes 0 means no limit, or a lockout that never
+            // ends - the opposite of one attempt, or one second.
+            rateLimitAttempts: Cast::atLeast($raw['login_attempts'] ?? null, 'extensions.auth.login_attempts', minimum: 1, default: 5),
+            rateLimitWindow: Cast::atLeast($raw['login_attempts_window'] ?? null, 'extensions.auth.login_attempts_window', minimum: 1, default: 900),
+            revalidateInterval: Cast::atLeast($raw['revalidate_interval'] ?? null, 'extensions.auth.revalidate_interval', minimum: 0, default: 60),
+            defaultPolicy: Cast::oneOf($raw['default_policy'] ?? null, 'extensions.auth.default_policy', ['allow', 'deny'], 'deny'),
+            guestRoute: Cast::path($raw['guest_route'] ?? null, 'extensions.auth.guest_route', 'login'),
+            deniedRedirect: Cast::path($raw['denied_redirect'] ?? null, 'extensions.auth.denied_redirect'),
             // Empty disables return targets, which otherwise expose the original query in the sign-in URL.
             returnParam: Cast::string($raw['return_param'] ?? null, 'extensions.auth.return_param', 'return'),
         );
     }
 
     /**
+     * A route passed by code rather than configured, so a bad one is a programming error.
+     *
      * @throws InvalidArgumentException
      */
     public static function redirectPath(string $configured): string

@@ -19,14 +19,14 @@ final class Template
         if ($tokens === []) {
             return $this;
         }
-        $search = [];
-        $replace = [];
+        $pairs = [];
         foreach ($tokens as $key => $value) {
-            $search[] = '{' . $key . '}';
             // Escapes template markers as well as HTML, so a value cannot form a block or a token.
-            $replace[] = Format::escape($value, trim: false);
+            $pairs['{' . $key . '}'] = Format::escape($value, trim: false);
         }
-        $this->content = str_replace($search, $replace, $this->content);
+        // One pass however many tokens, where str_replace() scans the page once per token; a filled value
+        // is never searched again, so it cannot complete a marker with the braces around it either.
+        $this->content = strtr($this->content, $pairs);
         return $this;
     }
 
@@ -36,22 +36,25 @@ final class Template
         if ($tokens === []) {
             return $this;
         }
-        $search = [];
-        $replace = [];
+        $pairs = [];
         foreach ($tokens as $key => $value) {
-            $search[] = '{' . $key . '}';
-            $replace[] = $value;
+            $pairs['{' . $key . '}'] = $value;
         }
-        $this->content = str_replace($search, $replace, $this->content);
+        // As tokens(): one pass, and a value is not searched for the call's other keys, so the result does
+        // not depend on key order. A marker a value carries is still filled by a later call.
+        $this->content = strtr($this->content, $pairs);
         return $this;
     }
 
-    /** @param array<string, bool|string> $blocks */
+    /**
+     * @param array<string, bool|string> $blocks true, 'show' or 'true' shows; false, 'hide', 'false' or '' hides
+     * @throws \InvalidArgumentException for any other value: read as false, a database '1' would hide the block unnoticed
+     */
     public function blocks(array $blocks): Template
     {
+        /** @var mixed $visible */
         foreach ($blocks as $name => $visible) {
-            $show = $visible === true || $visible === 'show' || $visible === 'true';
-            $this->content = Block::apply($this->content, strval($name), $show);
+            $this->content = Block::apply($this->content, strval($name), Block::visible(strval($name), $visible));
         }
         return $this;
     }

@@ -7,6 +7,7 @@ namespace extensions\flash;
 use core\Request;
 use core\Session;
 use core\config\Map;
+use InvalidArgumentException;
 
 final class Flash
 {
@@ -24,14 +25,24 @@ final class Flash
     /**
      * Only $keep fields enter the session; callers must exclude passwords and tokens.
      *
-     * @param array<string, string> $errors field name => error message
+     * @param array<array-key, mixed> $errors field name => error message; anything else throws
      * @param list<string> $keep request fields to persist verbatim
      */
     public static function withErrors(array $errors, array $keep = []): void
     {
         Config::enabled();
+        // The next request reads back only field => message pairs; anything else would vanish there
+        // and show as no errors at all. A numeric field name is an int key by then, so it is refused too.
+        /** @var mixed $message */
+        foreach ($errors as $field => $message) {
+            if (!is_string($field) || !is_string($message)) {
+                throw new InvalidArgumentException('Flash::withErrors() takes a field name => message map');
+            }
+        }
 
         Session::set(self::KEY_ERRORS, $errors);
+        // A read earlier in this request cached the old state: the next read must see these.
+        self::$loaded = false;
 
         if ($keep === []) {
             Session::forget(self::KEY_INPUT);
@@ -74,7 +85,8 @@ final class Flash
         }
         self::$loaded = true;
 
-        if (!Session::hasCookie()) {
+        // Without a cookie only this request's own session can hold errors: one set before this read.
+        if (!Session::isStarted() && !Session::hasCookie()) {
             return;
         }
 

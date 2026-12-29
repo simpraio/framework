@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+// Kernel::boot() sets these too, but the core bundle is built before it: a failure there must not
+// print a stack trace, with its call arguments, whatever php.ini says.
+ini_set(option: 'display_errors', value: '0');
+ini_set(option: 'zend.exception_ignore_args', value: '1');
+
 $core = dirname(__DIR__) . '/core';
 $configuredBundleDir = getenv('SIMPRA_BUNDLE_DIR');
 $bundleDir = rtrim(

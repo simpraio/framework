@@ -151,12 +151,16 @@ function databaseSettings(array $database): array
 {
     // The framework's own rules (core\config\dto\Database and DatabaseSsl), applied here before anything
     // connects: otherwise a deploy migrates in plaintext and only then does the application refuse the config.
-    // options is never read here, but the application would refuse it all the same.
-    configMap($database, key: 'options');
+    // options is never read here, but the application would refuse it all the same: no setting in it
+    // reaches a connection, so it must be empty.
+    if (configMap($database, key: 'options') !== []) {
+        fail("Config: 'database.options' is not passed to the connection, so it must be empty: remove it. "
+            . 'Set TLS in database.ssl and waits in database.connect_timeout and database.read_timeout.');
+    }
     $ssl = configMap($database, key: 'ssl');
     $port = configString($database, key: 'port', field: 'database.port');
-    if ($port !== '' && !ctype_digit($port)) {
-        fail("Config: 'database.port' must be a number.");
+    if ($port !== '' && (!ctype_digit($port) || (int)$port > 65_535)) {
+        fail("Config: 'database.port' must be a number from 0 to 65535.");
     }
     $charset = configString($database, key: 'charset', field: 'database.charset');
     $settings = [
@@ -175,6 +179,14 @@ function databaseSettings(array $database): array
         if (trim($settings[$required]) === '') {
             fail("The database configuration has no {$required}.");
         }
+    }
+    // As core\config\dto\Database: "localhost" is the local socket and the port is ignored.
+    if (
+        strtolower($settings['host']) === 'localhost'
+        && !in_array($settings['port'], [0, 3306], strict: true)
+    ) {
+        fail("Config: database.port {$settings['port']} is ignored for hostname 'localhost', which "
+            . 'connects through the local socket; use 127.0.0.1 to reach a TCP port, or leave database.port at 3306.');
     }
     if (($settings['cert'] === '') !== ($settings['key'] === '')) {
         fail('Config: database.ssl.cert and database.ssl.key must be set together.');
@@ -225,21 +237,25 @@ function requireMariaDb(PDO $pdo): void
 {
     try {
         $pdo->query('SELECT @@in_transaction');
-    } catch (PDOException) {
+    } catch (PDOException $e) {
+        // 1193 is "unknown system variable"; anything else, a lost connection included, is not about the server.
+        if (($e->errorInfo[1] ?? null) !== 1193) {
+            throw $e;
+        }
         fail('Migrations need MariaDB: this database server has no @@in_transaction (MySQL?); no migration was run.');
     }
 }
 
 /**
- * On Unix-like systems PDO takes PHP's pdo_mysql.default_socket for localhost and ignores the port, while
+ * PDO takes PHP's pdo_mysql.default_socket for localhost and ignores the port, while
  * the client, given a port, would use TCP: on a host running two servers they would reach different ones.
- * Follow PDO. On Windows there is no Unix socket and mysqlnd reaches localhost over TCP on the port.
+ * Follow PDO.
  *
  * @return list<string>
  */
 function clientServerOptions(string $host, int $port): array
 {
-    if ($host !== 'localhost' || PHP_OS_FAMILY === 'Windows') {
+    if (strtolower($host) !== 'localhost') {
         return ["--port={$port}"];
     }
     $socket = (string) ini_get('pdo_mysql.default_socket');
@@ -249,26 +265,15 @@ function clientServerOptions(string $host, int $port): array
 
 /**
  * The clients get PATH and the password, nothing else: the deploy environment belongs to whoever pushed,
- * and the client reads variables of its own from it. Windows programs also need SystemRoot to start and
- * to use Winsock, and often the system, temporary and shell paths; none of these configures a client.
+ * and the client reads variables of its own from it.
  *
  * @return array<string, string>
  */
 function clientEnvironment(#[SensitiveParameter] string $password): array
 {
     $path = getenv('PATH');
-    $environment = ['PATH' => is_string($path) && $path !== '' ? $path : '/usr/local/bin:/usr/bin:/bin', 'MYSQL_PWD' => $password];
-    if (PHP_OS_FAMILY !== 'Windows') {
-        return $environment;
-    }
-    foreach (['SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'COMSPEC'] as $name) {
-        $value = getenv($name);
-        if (is_string($value) && $value !== '') {
-            $environment[$name] = $value;
-        }
-    }
 
-    return $environment;
+    return ['PATH' => is_string($path) && $path !== '' ? $path : '/usr/local/bin:/usr/bin:/bin', 'MYSQL_PWD' => $password];
 }
 
 function removeFile(string $path): void
@@ -353,6 +358,9 @@ if ($driver !== 'mysql') {
     exit(0);
 }
 $db = databaseSettings($section);
+if (PHP_OS_FAMILY === 'Windows') {
+    fail('Migrations run on Linux, where the site is deployed; no migration was run.');
+}
 $tls = $db['ca'] !== '' || $db['cert'] !== '';
 // Both sessions set autocommit themselves: with a server default of 0, everything would roll back on disconnect.
 // The runner's own session sits idle while the clients dump and migrate, so it must not be dropped as idle:
@@ -428,6 +436,7 @@ try {
 }
 
 // Unresolved entries block the deployment whether or not their file is still in this release.
+$retrying = false;
 foreach (array_keys($ledger) as $recorded) {
     $name = (string) $recorded;
     $entry = ledgerEntry($ledger, $name);
@@ -438,10 +447,14 @@ foreach (array_keys($ledger) as $recorded) {
     if (array_key_exists($lower, $folded) && $folded[$lower] !== $name) {
         fail("Migration {$folded[$lower]} differs only in letter case from the recorded {$name}. Rename it back.");
     }
-    if ($entry['status'] !== 'applied' && !array_key_exists($name, $current)) {
+    if ($entry['status'] === 'applied') {
+        continue;
+    }
+    if (!array_key_exists($name, $current)) {
         fail(unresolved($name, $entry['status'], $entry['updated'])
             . ', and it is not in this release. Ask the administrator to restore the dump taken before it and clear it.');
     }
+    $retrying = true;
 }
 
 $pending = [];
@@ -479,7 +492,11 @@ if ($pending === []) {
     exit(0);
 }
 
-requireMariaDb($pdo);
+try {
+    requireMariaDb($pdo);
+} catch (PDOException $exception) {
+    fail("Cannot use the database {$db['name']}: {$exception->getMessage()}; no migration was run.");
+}
 
 // The dump covers what a migration can change. Events need the EVENT privilege to be read and to be
 // created, altered or dropped, so an account that cannot list them cannot change them either.
@@ -565,7 +582,9 @@ try {
         }
     }
     arsort($older);
-    foreach (array_slice(array_keys($older), offset: 4) as $old) {
+    // While a migration is retried nothing is deleted: the dump from before its first attempt is the only
+    // one of the database as it was, and the later ones would push it out.
+    foreach ($retrying ? [] : array_slice(array_keys($older), offset: 4) as $old) {
         unlink($old);
     }
 

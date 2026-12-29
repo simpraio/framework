@@ -19,7 +19,8 @@ final class TransactionState
      * MySQL errors after which no part of the transaction may be committed. InnoDB rolls the whole
      * transaction back on a deadlock (1213) or an exhausted lock table (1206); after a lock wait
      * timeout (1205) or a MariaDB snapshot-isolation conflict (1020) it is rolled back whether or not
-     * the server did; a lost or killed connection takes it along.
+     * the server did; a lost or killed connection takes it along - except at COMMIT, which may already
+     * have succeeded, so the outcome is unknown.
      */
     private const array ENDING_ERRORS = [1020, 1205, 1206, 1213, ...self::CONNECTION_LOST];
 

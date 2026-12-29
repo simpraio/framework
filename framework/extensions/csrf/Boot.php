@@ -7,6 +7,7 @@ namespace extensions\csrf;
 use core\config\Config as CoreConfig;
 use core\extension\Hook;
 use core\extension\Boot as ExtensionBoot;
+use core\http\HeaderField;
 use core\http\Request;
 use core\http\Response;
 use core\http\Route;
@@ -34,7 +35,7 @@ final class Boot extends ExtensionBoot implements Hook
             return;
         }
 
-        if (!str_starts_with($response->getHeader('Content-Type') ?? '', 'text/html')) {
+        if (HeaderField::mediaType($response->getHeader('Content-Type')) !== 'text/html') {
             return;
         }
         $placeholder = '{' . Guard::FIELD . '}';

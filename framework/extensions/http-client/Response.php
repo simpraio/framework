@@ -21,19 +21,11 @@ final class Response
         }
     }
 
-    /**
-     * @param array<string, string|list<string>> $headers
-     * @param mixed $json an already decoded payload; null decodes the body when $json is read
-     */
+    /** @param array<string, string|list<string>> $headers */
     public function __construct(
         public readonly int $status,
         public readonly array $headers,
         public readonly string $body,
-        mixed $json = null,
     ) {
-        if ($json !== null) {
-            $this->payload = $json;
-            $this->decoded = true;
-        }
     }
 }

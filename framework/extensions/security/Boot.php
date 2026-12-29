@@ -7,6 +7,7 @@ namespace extensions\security;
 use core\config\Config as CoreConfig;
 use core\extension\Boot as ExtensionBoot;
 use core\extension\Hook;
+use core\http\HeaderField;
 use core\http\Request;
 use core\http\Response;
 use core\http\Route;
@@ -37,24 +38,22 @@ final class Boot extends ExtensionBoot implements Hook
             return;
         }
 
-        $type = strtolower(trim(explode(';', $response->getHeader('Content-Type') ?? '', limit: 2)[0]));
+        $type = HeaderField::mediaType($response->getHeader('Content-Type'));
         $isHtml = $type === 'text/html';
         // XML - SVG, XHTML and every other +xml type among it - runs script when opened directly, so it
         // needs the headers a page gets.
         $isDocument = $isHtml || $type === 'text/xml' || $type === 'application/xml' || str_ends_with($type, '+xml');
 
-        // A nonce is fresh for every response, so a page that carries one is never the same for two visitors.
-        $nonced = $isHtml && (Csp::usesNonce($response->body) || array_any($config->headers, Csp::usesNonce(...)));
-        if ($isHtml && Csp::usesNonce($response->body)) {
+        // The body is searched once: each scan of a large page for the placeholder costs about 10 µs.
+        $bodyNonced = $isHtml && Csp::usesNonce($response->body);
+        if ($bodyNonced) {
             $response->body(Csp::injectNonce($response->body));
         }
+        // A nonce is fresh for every response, so a page that carries one is never the same for two visitors.
+        $nonced = $bodyNonced || ($isHtml && array_any($config->headers, Csp::usesNonce(...)));
 
         $cacheHeaders = [];
         foreach ($config->headers as $name => $value) {
-            if ($value === '') {
-                continue;
-            }
-
             if (CachePolicy::isCacheHeader($name)) {
                 $cacheHeaders[$name] = $value;
                 continue;

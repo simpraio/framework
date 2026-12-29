@@ -1,6 +1,12 @@
 # Cache
 
-`core\cache\Cache` is a two-tier static facade: a per-request in-memory store backed by APCu for cross-request persistence. Reads check memory first, then APCu (promoting hits to memory). TTL applies to APCu only; memory entries live for the duration of the current request.
+`core\cache\Cache` is a two-tier static facade: a per-request in-memory store backed by APCu for cross-request persistence. Reads check memory first, then APCu (promoting hits to memory). TTL applies to APCu only; memory entries live for the duration of the current request. "Request" means the PHP process's run: a long-lived CLI job keeps the first value it read for as long as it runs, even after the APCu entry expires or another process changes it. `once()` is the exception: its flag lives in APCu alone, so the work becomes due again when the TTL passes, even within one process.
+
+The database lookups behind route aliases, SEO, translation and the registry fall back to defaults when
+the query throws - a page renders without them rather than failing - and the key that failed is not tried
+again in that process. For a web request that is the rest of the request. A long-lived CLI job that
+hits one such failure keeps the fallback for that key until it exits, so restart a worker after a database
+outage rather than expecting it to recover. The fallback itself is never stored in APCu.
 
 APCu is required for cache entries to persist across requests. When APCu is unavailable the facade degrades gracefully: memory-only caching still works for the current request, and `once()` falls back to a file sentinel that records when the work last completed. Sentinels live in the bundle directory (`cache/`, or `SIMPRA_BUNDLE_DIR`) as `once-*` files, never in the shared system temporary directory, where another account could plant a link at a predictable name; the bundle directory must be writable by no other account anyway (see [Configuration](02-Configuration.md)). Code that calls `once()` without `Kernel::boot()` has no such directory, and its callback runs unguarded.
 

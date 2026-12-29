@@ -115,7 +115,10 @@ public function contribute(Route $route): array
     $seo = Store::page($route);
     $config = Config::enabled();
     $project = CoreConfig::project();
-    $canonical = $seo['canonical_url'] ?: rtrim($project->url, '/') . (Aliases::uri($route) ?: Request::path());
+    // A row is keyed without the id: its canonical names the page itself, never each item under it.
+    $canonical = $seo['canonical_url'] !== '' && $route->id === null
+        ? $seo['canonical_url']
+        : rtrim($project->url, '/') . Aliases::canonical($route);
 
     return [
         'tokens' => [

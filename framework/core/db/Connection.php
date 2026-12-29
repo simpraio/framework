@@ -7,6 +7,7 @@ namespace core\db;
 use Closure;
 use core\config\dto\Database;
 use core\tools\Identifier;
+use LogicException;
 use PDO;
 use PDOException;
 use PDOStatement;
@@ -16,12 +17,14 @@ use Throwable;
 final class Connection
 {
     private ?PDO $pdo = null;
+    private readonly Connector $connector;
     private readonly TransactionState $transactions;
     private readonly LockState $locks;
 
     public function __construct(
         private readonly Database $config,
     ) {
+        $this->connector = new Connector($config);
         $this->transactions = new TransactionState(mysql: $config->driver === 'mysql');
         $this->locks = new LockState();
     }
@@ -59,31 +62,38 @@ final class Connection
      */
     private function run(PDO $pdo, string $sql, array $params): PDOStatement
     {
-        try {
+        return $this->guarded($pdo, static function () use ($pdo, $sql, $params): PDOStatement {
+            // ERRMODE_EXCEPTION makes a failed prepare() throw: false is only in its signature.
             $stmt = $pdo->prepare($sql);
             if ($stmt === false) {
-                [$sqlState, $code, $message] = $pdo->errorInfo() + [null, null, null];
-                throw new RuntimeException("Failed to prepare statement [{$sqlState} {$code}]: {$message} | SQL: {$sql}");
+                throw new LogicException('PDO::prepare() returned false in exception mode');
             }
             $stmt->execute(array_map(self::bindable(...), $params));
-        } catch (PDOException $e) {
-            $this->failed($pdo, $e);
-            throw $e;
-        }
-        return $stmt;
+            return $stmt;
+        });
     }
 
     /**
+     * Runs a call on $pdo - a statement, or a transaction control such as COMMIT - and handles its driver error.
      * Reconnect only after transaction and lock callbacks unwind; a new session would lose their guarantees.
+     *
+     * @template T
+     * @param Closure(): T $call
+     * @return T
      */
-    private function failed(PDO $pdo, PDOException $e): void
+    private function guarded(PDO $pdo, Closure $call): mixed
     {
-        if ($this->transactions->abortOn($e)) {
-            $this->rollBackAborted($pdo);
-        }
-        if ($this->transactions->lostConnection($e)) {
-            $this->pdo = null;
-            $this->locks->connectionLost();
+        try {
+            return $call();
+        } catch (PDOException $e) {
+            if ($this->transactions->abortOn($e)) {
+                $this->rollBackAborted($pdo);
+            }
+            if ($this->transactions->lostConnection($e)) {
+                $this->pdo = null;
+                $this->locks->connectionLost();
+            }
+            throw $e;
         }
     }
 
@@ -173,7 +183,7 @@ final class Connection
         try {
             return $callback();
         } finally {
-            $this->locks->leave();
+            $this->locks->leave($name);
             $this->releaseLock($name);
         }
     }
@@ -247,14 +257,10 @@ final class Connection
     private function txBegin(): void
     {
         $pdo = $this->pdo();
-        try {
-            $this->transactions->depth === 0
-                ? $pdo->beginTransaction()
-                : $pdo->exec('SAVEPOINT level_' . $this->transactions->depth);
-        } catch (PDOException $e) {
-            $this->failed($pdo, $e);
-            throw $e;
-        }
+        $depth = $this->transactions->depth;
+        $this->guarded($pdo, static fn(): mixed => $depth === 0
+            ? $pdo->beginTransaction()
+            : $pdo->exec('SAVEPOINT level_' . $depth));
         $this->transactions->depth++;
     }
 
@@ -263,9 +269,9 @@ final class Connection
         $pdo = $this->pdo();
         $depth = $this->transactions->depth;
 
-        $depth === 1
+        $this->guarded($pdo, static fn(): mixed => $depth === 1
             ? $pdo->commit()
-            : $pdo->exec('RELEASE SAVEPOINT level_' . ($depth - 1));
+            : $pdo->exec('RELEASE SAVEPOINT level_' . ($depth - 1)));
     }
 
     private function txRollback(): void
@@ -298,6 +304,6 @@ final class Connection
 
     private function connect(): PDO
     {
-        return (new Connector($this->config))->open();
+        return $this->connector->open();
     }
 }

@@ -53,6 +53,6 @@ final class Store
 
     private static function cacheKey(string $pathId, string $language): string
     {
-        return 'translation.' . $language . '.' . str_replace(search: '/', replace: '_', subject: $pathId);
+        return 'translation.' . $language . '.' . $pathId;
     }
 }

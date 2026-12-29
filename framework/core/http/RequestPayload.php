@@ -12,13 +12,13 @@ final class RequestPayload
     /** application/json or a +json type, by the media type alone: parameters are not part of it. */
     public static function isJson(?string $contentType): bool
     {
-        $mediaType = strtolower(trim(explode(';', $contentType ?? '', limit: 2)[0]));
+        $mediaType = HeaderField::mediaType($contentType);
 
         return $mediaType === 'application/json'
             || (str_starts_with($mediaType, 'application/') && str_ends_with($mediaType, '+json'));
     }
 
-    /** @return array<string, mixed> */
+    /** @return array<array-key, mixed> */
     public static function json(string $rawBody): array
     {
         if ($rawBody === '') {
@@ -36,14 +36,13 @@ final class RequestPayload
         return self::array($decoded);
     }
 
-    /** @return array<string, mixed> */
+    /** @return array<array-key, mixed> */
     private static function array(mixed $decoded): array
     {
         if (!is_array($decoded)) {
             throw new HttpException(400, 'Malformed JSON body');
         }
 
-        /** @var array<string, mixed> $decoded */
         return $decoded;
     }
 }

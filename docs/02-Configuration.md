@@ -20,7 +20,7 @@ Layers are deep-merged: nested maps (associative arrays) merge recursively, so o
 
 **The default files are listed, never matched against a path pattern.** `[`, `]`, `*` and `?` in the install path are ordinary characters, so a site under `/srv/site[2]/` reads its `config/*.php`, finds its extension folders and prunes its `logs/*.log` like any other. Every install ships `config/app.php`, so a `config/` directory that cannot be listed, or that holds no default file, stops the boot with a config error naming the directory, instead of building an empty bundle that stays until deleted. Defaults are regular files whose names end in `.php` and do not start with a dot, except `framework.local.php` and `framework.local.<anything>.php`, such as `framework.local.example.php`. Other matching names, `framework.local-old.php` and `framework.localbak.php` included, are compiled into the bundle, so never leave local credentials under such a name. An `extensions/` directory that exists but cannot be listed stops it too; one that does not exist means no extensions.
 
-**Lists of names are read strictly.** `log.redact_keys`, `language.available`, `extensions.error-log.redact_keys` and `extensions.http-client.egress.allowlist` must each be an array of strings, `[]`, `null` or absent, and `extensions.security.headers` a map of header name to string value. A scalar (`'redact_keys' => 'session_id'`, `'available' => 'en,de'`), a list entry that is not a string (a number, `true`, `null`, an array) or a header value that is not a string (`false`, a number, `null`) refuses the request with a config error naming the key and the type found, never the value, instead of being read as `[]` or dropped. Language and log settings are validated during config initialization; these extension settings are validated when extensions load, even for a disabled extension. List entries are trimmed, so `' api.example.com '` matches that host, and a blank entry is dropped. Header values are not trimmed; `''` drops a header.
+**Lists of names are read strictly.** `log.redact_keys`, `language.available`, `extensions.error-log.redact_keys` and `extensions.http-client.egress.allowlist` must each be an array of strings, `[]`, `null` or absent, and `extensions.security.headers` a map of header name to string value. A scalar (`'redact_keys' => 'session_id'`, `'available' => 'en,de'`), a list entry that is not a string (a number, `true`, `null`, an array) or a header value that is not a string (`false`, a number, `null`) refuses the request with a config error naming the key and the type found, never the value, instead of being read as `[]` or dropped. Language and log settings are validated during config initialization; these extension settings are validated when extensions load, or, for an extension set to `enabled => false`, when code first calls into it. List entries are trimmed, so `' api.example.com '` matches that host, and a blank entry is dropped. Header values are not trimmed; `''` drops a header.
 
 **Every layer file returns a map of sections:** `return ['project' => [...], 'session' => [...]];`. A file that returns anything else - a list, a string, nothing because the `return` is missing - stops the boot with a config error naming the file, instead of being dropped or merged under a numeric key while every setting in it silently falls back to its default. An empty `return [];` is a valid local file with no overrides.
 
@@ -29,8 +29,8 @@ Layers are deep-merged: nested maps (associative arrays) merge recursively, so o
 **A misspelt local key stops the boot.** Nothing reads a key the framework does not know, so `project.allowed_host` would leave the Host check off and `extensions.csrf.enabeld` would leave CSRF off, silently. A local key that is within one edit of a declared key at the same place - two for a key of eight characters or more; letter case is ignored, and two swapped neighbours count as one edit - stops the boot with one config error naming every such key and the key it resembles, never a value. Declared means set by a committed `config/*.php` file, plus the `database` keys, which have no committed file. A key that resembles none is not judged, so credentials and a product's own settings can stay out of committed config. Nor is a key shaped unlike the one it resembles: a map is judged against a declared map only when the two share at least one key, so a product's local-only `blog`, `routes` or `sessions` section boots beside `log`, `route` and `session`, while `'sesion' => ['secure' => false]` is refused. Where the keys are not settings - header names, error-page asset tokens, the maps inside a product's own section, and a declared empty array such as `database.options` - any map near the key is judged. A scalar or a list is judged only against a key that is not a map, and `[]` near a map is not judged, since it would change nothing even spelt right. The framework's own sections (`project`, `route`, `language`, `session`, `log`, `database`, `extensions`) are compared at every depth, except the names under `extensions.security.headers` and the tokens under `project.error_assets`, which are yours to add; a product's own section is compared at its own keys only. If a flagged key is meant, declare it in a committed config file. The check runs against the bundled defaults, so clear the bundle after changing `config/*.php` (see [Bundle Directory](#bundle-directory)). Environment variables map to fixed keys and are not checked.
 
 Spelling checks compare string keys only, never integer option identifiers or list indexes.
-This does not change which keys a configuration DTO accepts: `database.options` takes string keys
-only, and refuses an integer one at the first database use.
+This does not change what a configuration DTO accepts: `database.options` must still be empty, and
+anything in it refuses the first database use.
 
 Custom configuration code using `core\config\Map::stringList()`, `lowerStringList()` or `stringMap()`
 must supply the full key path as the third argument, for example
@@ -48,7 +48,7 @@ Defined in `config/app.php` under the `project` key:
     'url'           => '',               // canonical base URL (e.g. https://example.com)
     'allowed_hosts' => [],              // Host header whitelist - empty disables check
     'debug'         => false,           // true exposes stack traces - never in production
-    'max_json_depth' => 64,             // JSON request body nesting limit
+    'max_json_depth' => 64,             // JSON request body nesting limit, 1 to 2147483646
     'error_assets'  => [],              // error.html token => public asset path, e.g. ['CSS_VERSION' => '/assets/css/app.css']
 ],
 ```
@@ -86,7 +86,7 @@ Also in `config/app.php`:
     'default_controller' => 'info',  // controller used when URL has 0 segments
     'aliases' => [
         'enabled'   => false,         // enable DB-backed public URL aliases
-        'cache_ttl' => 3600,          // alias cache lifetime in seconds
+        'cache_ttl' => 3600,          // alias cache lifetime in seconds; 0 never expires, negative is refused
     ],
 ],
 
@@ -98,19 +98,21 @@ Also in `config/app.php`:
 
 When `language.available` is empty, no language prefix is consumed from the URL. Set it to a non-empty list to activate language prefix routing (see [Routing -> Language prefix](03-Routing.md#language-prefix)).
 
+The database-backed features - route aliases, `seo`, `translation` and `registry` - store the language in a two-character column (see `tools/schema/`). Use two-letter codes such as `en` or `pt` with them; a code such as `pt-br` routes, but cannot be stored for those pages.
+
 ## Session Settings
 
 Defined in `config/session.php`:
 
 ```
 'session' => [
-    'name'      => 'SID',   // cookie name
+    'name'      => 'SID',   // cookie name; not numeric, empty, or holding =,;.[ or whitespace
     'lifetime'  => 0,       // seconds; 0 = until browser closes
-    'path'      => '/',
+    'path'      => '/',     // path and domain: no comma, semicolon, whitespace or NUL
     'domain'    => '',      // empty = current domain only
     'secure'    => true,   // HTTPS only - set false for local HTTP development
     'http_only' => true,   // no JavaScript access
-    'same_site' => 'Lax',  // 'Strict', 'Lax', or 'None'
+    'same_site' => 'Lax',  // 'Strict', 'Lax', or 'None' - None requires secure true
     'save_path' => '',     // empty = PHP default (/tmp or session.save_path)
     'cache_limiter' => 'nocache', // safe default for session-backed responses
 ],
@@ -130,11 +132,15 @@ Defined in `config/log.php`:
 'log' => [
     'level'          => 'warning', // debug | info | warning | error - any other value is rejected at boot
     'rotate_daily'   => true,      // create a new log file each day
-    'retention_days' => 14,        // delete log files older than N days
+    'retention_days' => 14,        // delete log files older than N days; 0 keeps every file
     'redact_keys'    => [],        // context keys redacted besides the built-in ones
     'redact_secrets' => true,      // mask secret-bearing config DTO fields in dumps/json
 ],
 ```
+
+`Log::setLevel($level)` changes the lowest level written for the rest of the process, for a script that
+needs more detail than the configured level. It takes the same four values, in any letter case, and
+throws `InvalidArgumentException` for any other, where an unknown level would have been read as `warning`.
 
 Log files are written to `logs/`, one line per call. Messages and context values carry request input, so a line cannot be forged or disguised: C0 and C1 control characters, DEL, U+2028/U+2029, the bidirectional controls and U+FEFF are written escaped (`\n`, `\r`, `\t`, `\0`, otherwise `\u` and the code point, which is also a valid JSON escape, so the context stays JSON that decodes to what was logged). Invalid UTF-8 becomes `?` in the message and U+FFFD (the replacement character `�`) in a context key or value, where the JSON encoder substitutes it. The message and every context string are cut at 64 KiB, on a character boundary, ending in `...[truncated N bytes]`. The context is written at most 32 levels deep, itself the first: an array or object that would be the 33rd level is written as `"[DEPTH]"`. It holds at most 5,000 values in all, nested ones included, and past that the rest of each array is cut, ending in `"[TRUNCATED]"`. An array's own entries are counted before anything nested in them, so a key logged after a large list - a request id after 10,000 ids - is still written, and the list is what is cut. An array holding a reference to itself is therefore written down to that depth instead of exhausting memory, and logging a context never changes the caller's array, a value held by reference included. A log call never throws: a line the log file refuses (a full disk, a permission change) is written to PHP's `error_log` instead, prefixed `Logger: cannot write <file>:`.
 
@@ -212,6 +218,10 @@ Equivalently, in `config/framework.local.php`:
 ],
 ```
 
+An empty environment variable counts as unset, so `SIMPRA_DB_PASS=` cannot give a blank password: set
+`'password' => ''` in the local file instead. Every driver needs all five keys, `sqlite` included,
+whose `hostname`, `username` and `password` are not used.
+
 With the `mysql` driver, `database.hostname`, `database.database` and `database.username` must not be blank, whitespace included: mysqlnd reads an empty host as `localhost`, the local socket, which may serve another environment's database, and an empty database or user connects without one. A blank value refuses database use with a config error naming every blank key. A blank `database.password` is accepted; SQLite and other drivers are not judged by this rule.
 
 Database validation is lazy: `Config::init()` and `Kernel::boot()` do not read this section into its DTO or connect to the database. The first `Config::database()` validates it, and a database operation invokes that path before connecting. A homepage that needs no database can succeed with invalid database settings. Smoke-test a DB-backed route on staging; boot success alone is not a database preflight.
@@ -220,16 +230,11 @@ MySQL connection sessions are always pinned to `+00:00`, so database defaults su
 `CURRENT_TIMESTAMP(6)` store UTC. This is deliberately not configurable. `project.timezone`
 controls user-facing display and input, not storage.
 
-The framework reserves the MySQL init-command PDO option to establish UTC before the first
-statement. Do not set `PDO::MYSQL_ATTR_INIT_COMMAND` or `Pdo\Mysql::ATTR_INIT_COMMAND`; a
-connection carrying an application value for it is refused rather than silently overwritten.
-Execute any additional session setup explicitly after connecting.
-
-`database.options` takes string keys only. PDO attribute constants are integers and would never reach
-the driver, so an integer key refuses the first database use instead of being dropped,
-in whichever config layer it is set. Do not rely on
-it for connection options such as TLS
-settings, or for timeouts: MySQL waits are bounded by `database.connect_timeout` (1-300 seconds,
+`database.options` must be absent, `null` or `[]`: no config value in it reaches the connection.
+PDO's constructor skips string keys, and PDO attribute constants are integers, which the framework
+does not pass on. Anything else refuses the first database use, in whichever config layer it is set,
+rather than being accepted and ignored. The MySQL init command in particular is the framework's own:
+it pins UTC before the first statement. Run any other session setup as a statement after connecting. TLS is set in `database.ssl`, and MySQL waits are bounded by `database.connect_timeout` (1-300 seconds,
 default 10) and `database.read_timeout` (1-86400 seconds, default 300), which also caps a
 `Db::lock()` wait. See [Database: Timeouts](07-Database.md).
 
@@ -253,7 +258,8 @@ and readable only by the application account. Server certificate verification de
 to true; configure the issuing CA rather than disabling verification. `[]`, or no `ssl`
 key, requests no TLS. These settings apply to MySQL, not other PDO drivers.
 
-`database.ssl` and `database.options` must each be a map with string keys, `[]`, `null` or absent. A scalar,
+`database.ssl` must be a map with string keys, `[]`, `null` or absent, and `database.options` must be
+empty (see above). A scalar,
 a list or an integer key (`'ssl' => true`, `'ssl' => 'required'`, `'ssl' => ['/etc/ssl/ca.pem']`,
 `'options' => [PDO::ATTR_TIMEOUT => 5]`) refuses the first database use with a config
 error naming the key, never the value, instead of being read as `[]` and connecting without TLS. So
@@ -266,23 +272,21 @@ pair is a setting that requests no TLS and is refused. Prefer `[]` for no TLS.
 
 ## Extension Config
 
-Each extension reads its own section from the `extensions` config key. All settings live in `config/app.php` (or the relevant extension config file) under `extensions.{name}`:
+Each extension reads its own section, `extensions.{name}`, from its own file, `config/{name}.php`. Most bundled extensions are disabled there; enable only the features your app actually uses by editing that file:
 
 ```
+// config/ratelimit.php
 'extensions' => [
-    'csrf'      => ['enabled' => true],
     'ratelimit' => ['enabled' => true, 'max' => 120, 'window' => 60],
-    'security'  => [
-        'headers' => [
-            'content-security-policy' => "default-src 'self'; script-src 'self'",
-        ],
-    ],
 ],
 ```
 
-The shipped project config decides what loads. Most bundled extensions are disabled in `config/*.php`; enable only the features your app actually uses:
+**Do not put extension settings in `config/app.php`.** The files in `config/` are merged in file-name order and the later one wins, so `config/csrf.php` with its `'enabled' => false` overrides a `csrf` section in `app.php`, and the protection stays off without an error.
+
+For one environment only, set the same section in the local file, which overrides every file in `config/`:
 
 ```
+// config/framework.local.php
 'extensions' => ['profiler' => ['enabled' => true]],
 ```
 

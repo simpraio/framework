@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace extensions\oidc_login\microsoft;
 
 use core\config\Cast;
-use InvalidArgumentException;
+use RuntimeException;
 
 /**
  * Only the selected credential is validated and used; failure must never select the other one.
@@ -22,7 +22,7 @@ enum ClientCredential: string
         $name = Cast::trimmedString($value, 'extensions.oidc-login.microsoft.client_credential', self::Secret->value);
         $credential = self::tryFrom($name);
         if ($credential === null && $enabled) {
-            throw new InvalidArgumentException(
+            throw new RuntimeException(
                 "extensions.oidc-login.microsoft.client_credential must be 'secret' or 'certificate'."
             );
         }

@@ -44,7 +44,7 @@ final readonly class Project
             url: Cast::string($raw['url'] ?? null, 'project.url', ''),
             allowedHosts: array_map(self::allowedHost(...), array_values($hosts)),
             debug: Cast::bool($raw['debug'] ?? null, 'project.debug'),
-            maxJsonDepth: max(1, Cast::int($raw['max_json_depth'] ?? null, 'project.max_json_depth', 64)),
+            maxJsonDepth: self::jsonDepth($raw['max_json_depth'] ?? null),
             errorAssets: self::errorAssets($raw['error_assets'] ?? []),
         );
     }
@@ -89,5 +89,15 @@ final readonly class Project
         }
 
         return $host;
+    }
+
+    /** json_decode() refuses a depth of PHP_INT_MAX's 32-bit half or more on every call. */
+    private static function jsonDepth(mixed $value): int
+    {
+        $depth = Cast::atLeast($value, 'project.max_json_depth', minimum: 1, default: 64);
+        if ($depth > 2_147_483_646) {
+            throw new RuntimeException("Config: 'project.max_json_depth' must be at most 2147483646, got {$depth}");
+        }
+        return $depth;
     }
 }

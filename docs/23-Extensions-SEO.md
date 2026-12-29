@@ -9,7 +9,7 @@ return [
     'extensions' => [
         'seo' => [
             'enabled'   => true,
-            'cache_ttl' => 3600,
+            'cache_ttl' => 3600,  // seconds; 0 never expires, negative is refused
             'defaults'  => [
                 'title'       => 'My Site',
                 'description' => 'The default meta description.',
@@ -29,7 +29,7 @@ The seo extension is a `Contributor`. It injects four tokens into the layout on 
 {SITE_NAME}        // project name from config/app.php
 {HEAD_TITLE}       // title from seo table, or config default
 {HEAD_DESCRIPTION} // description from seo table, or config default
-{CANONICAL_URL}    // canonical_url from seo table, or auto-computed from the current URL
+{CANONICAL_URL}    // canonical_url from seo table, or computed from the route
 ```
 
 Place them in the `<head>` section of your layout template:
@@ -63,7 +63,7 @@ CREATE TABLE `seo` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 ```
 
-`path_id` is the route identifier in `module/controller` format (e.g. `main/info` for the homepage). `language` is a two-letter code matching the language configured in `config/app.php`. Leave `canonical_url` empty to have the extension compute it automatically from the current request URL.
+`path_id` is the route identifier in `module/controller` format (e.g. `main/info` for the homepage). `language` is a two-letter code matching the language configured in `config/app.php`. Leave `canonical_url` empty to have the extension compute it from the route.
 
 ## Example
 
@@ -76,6 +76,6 @@ INSERT INTO `seo` (`path_id`, `language`, `title`, `description`, `canonical_url
 ('docs/routing', 'en', 'Routing - Simpra', 'URL-to-controller convention.', '');
 ```
 
-The `path_id` is the route's canonical identifier - `module/controller`, e.g. `main/info` for the homepage. For routes with an `id` segment, use `module/controller` without the id (the extension matches at the path level, not per-item).
+The `path_id` is the route's canonical identifier - `module/controller`, e.g. `main/info` for the homepage. For routes with an `id` segment, use `module/controller` without the id (the extension matches at the path level, not per-item). The row's title and description apply to every item page too, but its `canonical_url` does not: it names the page without an id, and each item page keeps the canonical computed from its own route.
 
-When `canonical_url` is empty, the extension computes it from the current request URL and the `url` in `config/app.php`. Set that URL in production so generated canonicals are absolute.
+When `canonical_url` is empty, the extension builds it from the route - its alias, or else the shortest path the router maps to it (see [Routing](03-Routing.md)) - and the `url` in `config/app.php`. However a visitor spelled the URL, the page declares one canonical. Set that URL in production so generated canonicals are absolute.

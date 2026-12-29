@@ -28,7 +28,7 @@ final readonly class Route
             defaultModule: self::segment($raw, 'default_module', 'main'),
             defaultController: self::segment($raw, 'default_controller', 'info'),
             aliasesEnabled: Cast::bool($aliases['enabled'] ?? null, 'route.aliases.enabled', false),
-            aliasesCacheTtl: max(0, Cast::int($aliases['cache_ttl'] ?? null, 'route.aliases.cache_ttl', 3600)),
+            aliasesCacheTtl: Cast::atLeast($aliases['cache_ttl'] ?? null, 'route.aliases.cache_ttl', minimum: 0, default: 3600),
         );
     }
 

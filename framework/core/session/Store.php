@@ -48,7 +48,7 @@ final class Store
             'lifetime' => $this->config->lifetime,
             'path' => $this->config->path,
             'domain' => $this->config->domain,
-        // Secure-cookie policy is configured, never inferred from untrusted request headers.
+            // Secure-cookie policy is configured, never inferred from untrusted request headers.
             'secure' => $this->config->secure,
             'httponly' => $this->config->httpOnly,
             'samesite' => $this->config->sameSite,
@@ -58,7 +58,8 @@ final class Store
     public function get(string $key, mixed $default = null): mixed
     {
         $this->ensureStarted();
-        return $_SESSION[$key] ?? $default;
+        // A stored null is a value; only an absent key gets the default, matching has().
+        return array_key_exists($key, $_SESSION) ? $_SESSION[$key] : $default;
     }
 
     public function set(string $key, mixed $value): void
@@ -84,7 +85,7 @@ final class Store
         $this->ensureStarted();
 
         /** @var mixed $value */
-        $value = $_SESSION[$key] ?? $default;
+        $value = array_key_exists($key, $_SESSION) ? $_SESSION[$key] : $default;
         unset($_SESSION[$key]);
         return $value;
     }
@@ -92,20 +93,57 @@ final class Store
     public function regenerate(bool $deleteOld = true): void
     {
         $this->ensureStarted();
-        session_regenerate_id($deleteOld);
+        // Its warning stops the request only where warnings are reported; a sign-in must never continue
+        // under the ID the visitor arrived with.
+        if (!session_regenerate_id($deleteOld)) {
+            throw new RuntimeException('Session: a new session ID could not be issued');
+        }
     }
 
     public function destroy(): void
     {
-        if (!$this->isStarted()) {
-            // A session nothing has read yet is still the visitor's: a logout has to end it too.
-            if (!$this->hasCookie()) {
-                return;
-            }
-            $this->ensureStarted();
+        // A session nothing has read yet, or one session_write_close() has closed, is still the visitor's
+        // stored record: a logout has to open it to end it.
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            $this->end((bool)ini_get('session.use_cookies'));
+            return;
         }
+        if ($this->started || $this->hasCookie()) {
+            $this->openToEnd();
+        }
+    }
+
+    /**
+     * Under strict mode PHP gives a cookie naming no stored data a fresh ID and sends it: a second
+     * Set-Cookie beside the deletion. So PHP sends no cookie of its own here, and is told the ID the
+     * cookie names, since without cookies it would not read one; an ID outside PHP's own alphabet is
+     * not passed on, and a fresh session is opened and ended instead.
+     */
+    private function openToEnd(): void
+    {
+        $this->assertStartable();
+        $useCookies = (string)ini_get('session.use_cookies');
+        /** @var mixed $cookie */
+        $cookie = $_COOKIE[$this->config->name] ?? null;
+        if (session_id() === '' && is_string($cookie) && preg_match('/^[A-Za-z0-9,-]{1,256}$/D', $cookie) === 1) {
+            session_id($cookie);
+        }
+        ini_set(option: 'session.use_cookies', value: '0');
+        try {
+            $this->ensureStarted();
+            $this->end((bool)$useCookies);
+        } finally {
+            // PHP refuses the change back while a session is still open.
+            if (session_status() !== PHP_SESSION_ACTIVE) {
+                ini_set(option: 'session.use_cookies', value: $useCookies);
+            }
+        }
+    }
+
+    private function end(bool $useCookies): void
+    {
         $_SESSION = [];
-        if (ini_get('session.use_cookies')) {
+        if ($useCookies) {
             $p = session_get_cookie_params();
             $name = ($name = session_name()) !== false ? $name : $this->config->name;
             setcookie(name: $name, value: '', expires_or_options: [
@@ -117,8 +155,16 @@ final class Store
                 'samesite' => $p['samesite'],
             ]);
         }
-        session_destroy();
-        $this->started = false;
+        try {
+            $destroyed = session_destroy();
+        } finally {
+            // PHP has closed the session either way, its warning thrown included, so this object must not
+            // still report one.
+            $this->started = false;
+        }
+        if (!$destroyed) {
+            throw new RuntimeException('Session: the stored session could not be destroyed');
+        }
     }
 
     public function isStarted(): bool
@@ -126,7 +172,6 @@ final class Store
         return $this->started || session_status() === PHP_SESSION_ACTIVE;
     }
 
-    /** Whether this request presented a non-empty session cookie, without starting one. */
     public function hasCookie(): bool
     {
         // The configured name, not session_name(): configure() does not run on CLI, so the
@@ -137,15 +182,23 @@ final class Store
         return is_string($cookie) && $cookie !== '';
     }
 
+    /** PHP's status, not $started, decides: after session_write_close() the session is reopened, so writes are kept. */
     private function ensureStarted(): void
     {
-        if ($this->started) {
-            return;
-        }
         if (session_status() === PHP_SESSION_ACTIVE) {
             $this->started = true;
             return;
         }
+        $this->assertStartable();
+
+        if (!session_start()) {
+            throw new RuntimeException('Session: the session could not be started');
+        }
+        $this->started = true;
+    }
+
+    private function assertStartable(): void
+    {
         if (PHP_SAPI === 'cli') {
             throw new RuntimeException('Session is not available in CLI context.');
         }
@@ -155,8 +208,5 @@ final class Store
         if (headers_sent($file, $line)) {
             throw new RuntimeException("Cannot start session: headers already sent in {$file}:{$line}.");
         }
-
-        session_start();
-        $this->started = true;
     }
 }

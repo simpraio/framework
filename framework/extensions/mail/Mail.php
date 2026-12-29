@@ -8,7 +8,6 @@ use core\config\Config as CoreConfig;
 use extensions\mail\transport\Native;
 use extensions\mail\transport\Smtp;
 use extensions\mail\transport\smtp\Config as SmtpConfig;
-use RuntimeException;
 
 final class Mail
 {
@@ -30,10 +29,6 @@ final class Mail
     /** @param array<string, mixed> $raw */
     private static function transport(Config $config, array $raw): MailTransport
     {
-        return match ($config->transport) {
-            'smtp' => new Smtp(SmtpConfig::fromArray($raw)),
-            'native' => new Native(),
-            default => throw new RuntimeException('INVALID_MAIL_TRANSPORT: ' . $config->transport),
-        };
+        return $config->transport === 'native' ? new Native() : new Smtp(SmtpConfig::fromArray($raw));
     }
 }

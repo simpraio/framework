@@ -89,6 +89,13 @@ A MySQL connection gives up on a server that stops answering instead of holding 
 ],
 ```
 
+A connect that fails is not tried again for `connect_timeout` seconds: every database call on that
+connection in that time throws a new `PDOException` with the same message, numeric error code and
+`errorInfo` at once. A request with several optional readers (translation, seo, registry, the error log) waits
+`connect_timeout` once rather than once per reader. After that the next call tries again, so a
+long-running worker recovers when the database does.
+The cooldown uses a monotonic clock, so wall-clock adjustments cannot shorten or extend it.
+
 `read_timeout` bounds every wait for the server, including the login handshake and the whole of
 one statement: a statement that takes longer fails with a lost connection (error 2006), and the
 server may still finish it - a write in autocommit can still be committed. Set it above your
@@ -105,8 +112,8 @@ connection starts a fresh session - session variables, temporary tables and advi
 old one are gone. Inside `Db::transaction()` or a `Db::lock()` callback nothing reconnects until
 the callback has returned; see the two sections below.
 
-These settings apply to MySQL. For SQLite, `PDO::ATTR_TIMEOUT` is the busy timeout and keeps its
-driver default.
+These timeouts apply to MySQL. For SQLite, `PDO::ATTR_TIMEOUT` is the busy timeout and keeps its
+driver default. The pause after a failed connect applies to both.
 
 ## Raw queries
 
@@ -127,6 +134,10 @@ $affected = Db::execute('DELETE FROM sessions WHERE expires_at < ?', [time()]);
 Parameters are sent as strings. A float is written in the shortest form that reads back as the
 same float (`0.1 + 0.2` is sent as `0.30000000000000004`), not cut to the `precision` ini's 14
 digits, and the same whatever `precision` or `serialize_precision` php.ini sets. For an exact decimal such as an amount of money, pass a string and use a `DECIMAL` column.
+
+A boolean is sent as a string too: `true` as `'1'`, `false` as an empty string. MySQL in strict mode
+refuses `''` for an integer column, and without strict mode stores `0` with a warning. Pass `(int)$flag`
+for a `TINYINT`/`BOOLEAN` column.
 
 ## Convenience methods
 
@@ -240,6 +251,14 @@ unchanged, so you can tell a deadlock and retry. Any other error, such as a dupl
 (1062), undoes only the failing statement: you may catch it and continue the transaction.
 An advisory lock taken with `Db::lock()` inside the transaction is still released.
 
+A connection lost at `COMMIT` is the exception to "rolled back": the server may have committed
+before the link dropped, so the outcome is unknown. Check whether the work landed, or give it an
+idempotency key, before running the transaction again.
+
+Keep DDL out of `Db::transaction()`. MySQL commits implicitly before `CREATE`, `ALTER`, `DROP`,
+`TRUNCATE` and similar statements, so the work done so far is committed at once and the transaction
+then fails: what ran before the DDL stays committed, and nothing rolls it back.
+
 ## Advisory locks
 
 Wrap exclusive operations with a named lock to prevent concurrent execution across processes:
@@ -278,13 +297,14 @@ that does not touch the database for a while sees nothing when its connection is
 closed for idling past `wait_timeout` (4031), so the lock may have been dropped - and taken by another
 process - while the callback was still running. `Db::lock()` therefore logs a warning naming the lock
 and saying that exclusivity may have lapsed while the callback ran (when the log is initialized, as
-in a booted application). Keep a locked callback's idle time well below `wait_timeout`. Inside a
+in a booted application). A callback that catches a lost connection itself and carries on gets the
+same warning when it returns. Keep a locked callback's idle time well below `wait_timeout`. Inside a
 `Db::transaction()` that loss aborts the transaction, as any lost connection does. Any other
 error from the release still throws, and the lock is then still held, so `Db::lock()` discards
 the connection first: the session and its lock end once nothing holds its PDO, the next call after
 the callback opens a new connection, and an enclosing `Db::lock()` callback or `Db::transaction()`
 is refused for the rest of it as above. The case to know is a `Database` built with
-`Pdo\Mysql::ATTR_USE_BUFFERED_QUERY` off (`database.options` takes string keys only, so it cannot
+`Pdo\Mysql::ATTR_USE_BUFFERED_QUERY` off (`database.options` must be empty, so it cannot
 set it): a `Db::query()` statement still referenced when the callback returns, before it has
 reported the end of its rows, refuses every statement on its session (2014), the release included,
 and the lock lasts until that statement - and, with arguments kept in traces, the exception
@@ -298,8 +318,8 @@ MySQL lock names are server-wide, so the framework prefixes yours with a hash of
 `tools/migrate.php` applies a release's schema changes before the release is published. It is a
 standalone script: it does not load the framework and needs only PHP with `pdo_mysql` and the MariaDB
 client tools `mariadb` and `mariadb-dump`, plus `gzip`, on `PATH`. It supports MariaDB only; on a MySQL
-server it refuses before it creates its table, dumps or runs any migration SQL. The runner targets a
-Linux deploy host with MariaDB and is not tested end to end on Windows.
+server it refuses before it creates its table, dumps or runs any migration SQL. The runner targets
+Linux deploy hosts. On Windows it refuses to connect.
 
 It is not part of the vendored `core/` and `extensions/`, and `tools/verify-vendored.php` does not
 check it: copy `tools/migrate.php` from the framework release into your project's `tools/`, and copy it
@@ -319,10 +339,11 @@ php tools/migrate.php <release> <shared> <tag>
 runner reads nothing else: not `config/*.php`, not `SIMPRA_DB_*`. If the application takes any database
 setting from elsewhere - a host or password from the PHP-FPM environment, `ssl` from committed config -
 the runner connects to what the local file alone says, which can be another database, or the right one
-without TLS. It applies some of the framework's checks to that section before connecting: an `ssl` or
-`options` that is not a map with string keys, an `ssl` map that holds settings but requests no TLS, and a
-blank hostname, database or username are refused. The `localhost` port rule and the timeout ranges are
-not checked; on Unix-like systems a `localhost` host always migrates through the local socket.
+without TLS. It applies some of the framework's checks to that section before connecting: a non-empty `options`,
+an `ssl` that is not a map with string keys, an `ssl` map that holds settings but requests no TLS, and a
+blank hostname, database or username are refused, and so is a `localhost` host beside a port other than 0 or
+3306 on Unix-like systems, where `localhost` always migrates through the local socket. The timeout ranges
+are not checked.
 
 Exit code `0` means publish: nothing was pending, or every pending file was applied. The runner prints
 a line for each file it applied, or one line saying why there was nothing to migrate. `1` means do not
@@ -344,8 +365,10 @@ a new file instead.
 
 Before the first pending file, the whole database is dumped to `<shared>/db-dumps/`, readable by its
 owner only and in `utf8mb4` whatever the application's charset, so no stored character is lost. The five
-newest of the runner's own dumps are kept; other files in the directory, such as a backup an operator
-put there, are never deleted, and a dump that fails leaves no partial file behind. Each file then runs in
+newest of the runner's own dumps are kept, but a run that retries a failed or interrupted migration
+deletes none, so watch the disk while one stays unresolved. Other files in the directory, such as a
+backup an operator put there, are never deleted, and a dump that fails leaves no partial file behind.
+Each file then runs in
 its own client session, in UTC and with autocommit on, and counts as applied only if its end is reached
 and it leaves no transaction open. MariaDB commits DDL as it goes, so a file that fails part-way may be
 partly applied. A failing `SOURCE` inside a file stops it there: nothing after it runs, and the file
@@ -356,14 +379,15 @@ within the statement.
 
 One deployment migrates a database at a time: a second waits up to 60 seconds for the first, then
 refuses. The clients must reach the same server as the runner's own connection, and are refused before
-the dump if they do not. For `localhost` on Unix-like systems, PDO connects through PHP's
-`pdo_mysql.default_socket` and ignores the port, so the clients are given that socket too. On Windows
-PDO connects to `localhost` over TCP on the configured port, and so do the clients.
+the dump if they do not. For `localhost`, PDO connects through PHP's
+`pdo_mysql.default_socket` and ignores the port, so the clients are given that socket too.
 
 **When a migration fails.** A file recorded as `failed` or interrupted (`running`) blocks every
 deployment until it is resolved, even after the file is removed from the release. Either change the file
-so that it works on the database as it is now (a changed file runs again), or restore the dump the
-message names and clear the entry:
+so that it works on the database as it is now (a changed file runs again), or restore the dump taken
+before its **first** attempt; a later one already holds what the earlier attempts changed. The message of
+that attempt names it. A run that was killed prints no message: take the dump in `db-dumps/` whose time, in
+UTC in its name, is the last one before that run stopped. Then clear the entry:
 
 ```sql
 DELETE FROM deploy_migration WHERE name = '<file>' AND status IN ('failed', 'running');

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace core;
 
 use core\log\Writer;
+use InvalidArgumentException;
 
 final class Log
 {
@@ -15,8 +16,15 @@ final class Log
         self::$writer = $writer;
     }
 
+    /** Changes the lowest level written, for the rest of the process. */
     public static function setLevel(string $level): void
     {
+        $levels = [Writer::DEBUG, Writer::INFO, Writer::WARNING, Writer::ERROR];
+        $level = strtolower($level);
+        // The writer reads an unknown level as warning, so a typo would hide what was asked for.
+        if (!in_array($level, $levels, strict: true)) {
+            throw new InvalidArgumentException('Log level must be one of ' . implode(', ', $levels));
+        }
         self::$writer->level = $level;
     }
 
